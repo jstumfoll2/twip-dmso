@@ -1,0 +1,189 @@
+# Setting up the Yahboom robot from starforge (Rocky Linux 9)
+
+From the box to balancing on our controller. Do the parts in order: each one ends with a
+check, and the next part assumes it passed.
+
+The firmware has been tested in simulation and on an emulated chip, but **never on a real
+board**. Parts 4 to 6 exist to catch what those tests cannot see.
+
+## 1. Assemble it and run Yahboom's own program
+
+This shows that the hardware works before anything of ours is on it.
+
+1. Assemble the kit with [Yahboom's video and manual](https://github.com/YahboomTechnology/Self-balancing-robot-car).
+   Leave off the lidar, camera and tracking boards if you have them: they change the mass.
+2. Charge the battery with the supplied charger, in the round charging socket. Stay nearby while it charges.
+   A constant buzzer means the battery is low.
+3. Stand the robot up, switch the power on, pick "Standard Mode" and press KEY1.
+4. **Check:** it balances. Note which way it drives when the app says forward and put a
+   piece of tape on that side. Everything below calls that side the front.
+
+If it does not balance here, stop: it is an assembly or hardware problem, not ours.
+
+## 2. Prepare starforge
+
+```bash
+sudo dnf install -y epel-release
+sudo dnf install -y git make gcc tar usbutils arm-none-eabi-gcc-cs arm-none-eabi-newlib
+sudo dnf install -y stm32flash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+If dnf has no `stm32flash`, build it from
+[its download page](https://sourceforge.net/projects/stm32flash/files/) (version 0.7):
+
+```bash
+tar xf stm32flash-0.7.tar.gz && cd stm32flash-0.7 && make && sudo make install
+```
+
+Give yourself the serial port and a fixed name for the robot:
+
+```bash
+sudo usermod -aG dialout $USER
+echo 'SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", SYMLINK+="twip", ENV{ID_MM_DEVICE_IGNORE}="1"' | sudo tee /etc/udev/rules.d/60-twip.rules
+sudo udevadm control --reload
+```
+
+Log out and back in so the group applies.
+
+Plug the robot's USB-C port into starforge with a **data** cable. The battery switch can stay off.
+
+```bash
+lsusb | grep 1a86
+ls -l /dev/twip
+```
+
+**Check:** `/dev/twip` points to a `ttyUSB` device. If not:
+
+- Nothing from `lsusb`: charge-only cable, or starforge is a virtual machine and needs the USB device passed through.
+- `lsusb` shows it but there is no port: run `sudo modprobe ch341`. If the module is missing,
+  `sudo dnf install kernel-modules-extra-$(uname -r)`.
+- The port appears and disappears: `sudo dnf remove brltty`, a braille driver that claims this USB chip.
+
+## 3. Get the code and build it
+
+```bash
+git clone https://github.com/jstumfoll2/twip-dmso.git
+cd twip-dmso
+git checkout claude/project-thread-0isylv   # until the pull request is merged
+uv sync --group robot
+uv run --group robot pytest -q
+make -C firmware/yahboom
+```
+
+**Check:** the tests pass and the build ends with `twip.bin`.
+
+## 4. Copy the factory program, then flash ours
+
+Keep the robot on its side, battery switch off. USB alone powers the board.
+
+```bash
+cd firmware/yahboom
+make id PORT=/dev/twip
+```
+
+This only asks the chip who it is. **Check:** it prints a device ID (0x0414 is expected).
+
+```bash
+make backup PORT=/dev/twip
+ls -l backup/factory.bin
+```
+
+**Check:** the file is 262144 bytes. If the chip says it is read-protected, stop and do not
+use `stm32flash -k`, which erases it. Yahboom's own copy is `stm32_Balance_Car_L.hex` in the
+"Large program" zip of its [download folder](https://drive.google.com/drive/folders/17m8sCOV8bcjjPoRU0qA2wQjn7H7WjvPT).
+
+```bash
+make flash PORT=/dev/twip
+cd ../..
+```
+
+`make restore PORT=/dev/twip` puts the factory program back at any time.
+
+If `make id` gets no answer, press RESET and run it again. If it still fails, the automatic reset does not
+work as I read it from the schematic. An ST-Link on the 4-pin SWD connector avoids it:
+`sudo dnf install openocd`, then `make swd`.
+
+## 5. First start and sign check
+
+1. Press RESET and leave the robot still. The LED blinks fast, the buzzer chirps, then the LED blinks slowly.
+2. Open the console and type `status`. Leave with Ctrl-C.
+
+   ```bash
+   uv run --group robot python scripts/robot.py --port /dev/twip console
+   ```
+
+   **Check:** state idle, no IMU errors, no overruns. With the battery switch on, compare
+   the battery voltage with a multimeter.
+3. Prop the robot so the **wheels are off the ground**, switch the battery on, and run:
+
+   ```bash
+   uv run --group robot python scripts/robot.py --port /dev/twip signs
+   ```
+
+**Check:** every line says PASS. If one fails, do not go on. Send me the output: a wrong
+sign makes the robot drive the wrong way instead of catching itself.
+
+## 6. Measure your robot
+
+The model still uses Yahboom's numbers, some of which are guesses. Write what you measure into
+`firmware/yahboom/robot.json`. The first two rows matter most.
+
+| What | How | Field |
+|---|---|---|
+| Motor speed constant and rotor inertia | wheels off the ground: `robot.py --port /dev/twip motor left`, then `right`; use the average | `motor_ke_Vs_per_rad`, `rotor_inertia_at_wheel_kgm2` |
+| Motor resistance | multimeter across an unplugged motor, average over about 10 shaft positions | `motor_R_ohm` |
+| Weight | kitchen scale: one wheel, and the robot without wheels, battery in | `mass_wheel_kg`, `mass_body_kg` |
+| Wheel radius | roll 5 turns on the floor, distance / 31.4 | `wheel_radius_m` |
+| CG height | balance the body without wheels on a pencil edge; distance from the axle | `cg_height_m` |
+| Body inertia | hang the body without wheels so it swings front to back, then `robot.py --port /dev/twip swing --mass M --distance D` with D from pivot to CG | `inertia_body_cg_kgm2` |
+
+Put R in first and rebuild before the motor test's inertia value: it uses R and the torque
+constant from the file. After editing:
+
+```bash
+uv run python scripts/gen_yahboom_firmware.py
+make -C firmware/yahboom flash PORT=/dev/twip
+```
+
+You can balance with only the motor row done.
+
+## 7. First balance
+
+Clear about 2 m of floor. Keep one hand ready to catch the robot and stay clear of the wheels.
+
+1. In the console, set the friction compensation a little below the running friction that the motor
+   test printed. For 0.40 V: `set dz 0.3`.
+2. Hold the robot upright where it feels balanced and type `zero`.
+3. Press KEY1, keep holding it still, and let go gently when it beeps.
+4. It may roll up to half a meter before it settles. Let it stand for 15 seconds.
+5. Press KEY1 to stop. Type `autotrim`, then `save`.
+6. Run it again. **Check:** it now stays within about 10 cm.
+
+| What you see | Try |
+|---|---|
+| Buzzes or shakes fast | lower `dz` by 0.1; then `set k4` 20% lower |
+| Rocks slowly back and forth | raise `dz` by 0.1 |
+| Runs away at once | stop; repeat the sign check |
+| Stops with "travel" | repeat `zero` more carefully |
+
+## 8. Record, then add the observer and the new controller
+
+This follows Appendix A of the thesis: watch the observer before letting it steer. To run without
+the cable, unplug it, run, plug it back in and fetch the recording:
+
+```bash
+uv run --group robot python scripts/robot.py --port /dev/twip dump run1.csv
+uv run python scripts/robot.py replay run1.csv
+```
+
+**Check:** the DMSO's prediction errors are below "model alone" and Corollary 3.2 is satisfied. Then, one at a time and
+each with a recording:
+
+1. `set fb 1`: LQR on the DMSO state.
+2. `set ctl 1`: the Chapter 6 backstepping controller. This would be its first run on any
+   hardware. In simulation it falls if the rotor inertia is twice the value in `robot.json`, so
+   measure that first.
+3. `set ctl 2`: the same with the neural networks learning. Check the loop time in `status`.
+
+Put the recordings where I can read them and I will compare them with the simulation.

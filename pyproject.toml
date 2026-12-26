@@ -21,3 +21,6 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.1.1",
 ]
+robot = [
+    "pyserial>=3.5",
+]

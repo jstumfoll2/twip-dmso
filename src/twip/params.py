@@ -46,6 +46,7 @@ class RobotParams:
     ke: float = 0.00361  # V s / rad, motor back-EMF constant
     R: float = 2.5  # ohm, motor armature resistance
     b: float = 0.0  # viscous friction (always 0 in the thesis code)
+    Jr: float = 0.0  # kg m^2 per motor, rotor inertia seen at the wheel (gear ratio^2 x rotor inertia); 0 in the thesis model
 
     def __post_init__(self) -> None:
         if self.Iw is None:
