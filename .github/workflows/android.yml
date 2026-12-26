@@ -3,8 +3,6 @@ name: Android app
 on:
   push:
     paths: ["android/**", ".github/workflows/android.yml"]
-  pull_request:
-    paths: ["android/**", ".github/workflows/android.yml"]
 
 jobs:
   app:

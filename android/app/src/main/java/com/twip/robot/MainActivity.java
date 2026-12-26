@@ -199,7 +199,7 @@ public final class MainActivity extends Activity implements ControlView.Actions,
 
     private String[] permissions() {
         return Build.VERSION.SDK_INT >= 31 ? new String[] {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}
-                : new String[] {Manifest.permission.ACCESS_FINE_LOCATION};
+                : new String[] {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION};
     }
 
     private boolean allowed() {
