@@ -212,3 +212,28 @@ Do this after part 7 works. Plug the receiver into the PS2 connector with the ba
 4. Hold the robot upright and still, press START on the controller, and let go when it beeps.
 5. Left stick drives, right stick turns, R1 doubles the speed. SELECT cuts the motors, so catch
    the robot first.
+
+## 10. Drive it with a phone or a PS4 controller
+
+The app is in `android/`; every push builds it on GitHub (Actions, "Android app", `balance-robot-app`).
+It needs Android 8 or later. The phone talks to the kit's Bluetooth module, and a PS4 controller paired to
+the phone drives the robot through the app.
+
+1. In the robot's console: `set phone 1`, `save`. The robot must run firmware with the `phone` setting.
+   Unplug USB.
+2. Copy `balance-robot.apk` to the phone, open it, and allow the install when Android asks. Open "Balance
+   Robot" and allow Nearby devices.
+3. Tap Connect and pick the robot. **Check:** the top line says "Ready" and shows the battery voltage.
+   If it is not in the list, look in the phone's Bluetooth settings, pair it there (the PIN is usually 1234
+   or 0000), and open the list again. To pick another device later, hold Connect.
+4. Put the robot on the floor, tap GO and leave the sticks alone until it balances.
+   - With `up 0`, hold it upright and still until it beeps.
+   - With `up 1`, it can start leaning on its stabilizers: it beeps for 1.5 s, then drives itself up.
+     It travels about half a metre, so keep a metre clear.
+5. Left stick drives, right stick turns, Slow/Fast changes the speed. STOP cuts the motors, so the robot
+   falls onto its stabilizers.
+6. PS4 controller: hold SHARE and PS until the light blinks fast, then pair it in the phone's Bluetooth
+   settings. Left stick or arrows drive, right stick turns, hold R1 for fast, OPTIONS is GO, SHARE is STOP.
+
+If the phone goes out of range or the app closes, the robot stands still after half a second and keeps
+balancing.
