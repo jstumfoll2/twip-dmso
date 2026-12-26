@@ -124,9 +124,10 @@ void board_init(void)
     GPIOA->ODR = (1u << 6) | (1u << 7) | (1u << 8) | (1u << 10);
     GPIOA->CRL = (GPIOA->CRL & 0x000FFFFFu) | PIN(5, ANALOG) | PIN(6, IN_PULL) | PIN(7, IN_PULL);
     GPIOA->CRH = (GPIOA->CRH & 0xFFFF0000u) | PIN(8, IN_PULL) | PIN(9, AF_PP) | PIN(10, IN_PULL) | PIN(11, OUT_PP);
-    GPIOB->ODR = (1u << 6) | (1u << 7) | SCL | SDA;
+    GPIOB->ODR = (1u << 6) | (1u << 7) | SCL | SDA | (0xFu << 12);
     GPIOB->CRL = (GPIOB->CRL & 0x00FF0FFFu) | PIN(3, OUT_PP) | PIN(6, IN_PULL) | PIN(7, IN_PULL);
-    GPIOB->CRH = (GPIOB->CRH & 0xFFFF00FFu) | PIN(10, OUT_OD) | PIN(11, OUT_OD);
+    GPIOB->CRH = (GPIOB->CRH & 0x000000FFu) | PIN(10, OUT_OD) | PIN(11, OUT_OD) | PIN(12, OUT_PP) | PIN(13, OUT_PP) |
+                 PIN(14, IN_PULL) | PIN(15, OUT_PP);
 
     TIM8->PSC = 0;
     TIM8->ARR = PWM_TOP - 1;
@@ -314,6 +315,28 @@ bool imu_read(imu_raw_t *r)
     r->gy = (int16_t)(b[10] << 8 | b[11]);
     r->gz = (int16_t)(b[12] << 8 | b[13]);
     return true;
+}
+
+/* ------------------------------------------------------------------ PS2 receiver */
+
+/* Bit-banged at 100 kHz.  The tick interrupt may stretch a clock phase. */
+void pad_transfer(const uint8_t *tx, uint8_t *rx, int n)
+{
+    GPIOB->BRR = 1u << 12;
+    delay_us(16);
+    for (int i = 0; i < n; i++) {
+        rx[i] = 0;
+        for (int bit = 0; bit < 8; bit++) {
+            GPIOB->BSRR = tx[i] >> bit & 1 ? 1u << 15 : 1u << 31;
+            GPIOB->BRR = 1u << 13;
+            delay_us(5);
+            if (GPIOB->IDR & (1u << 14)) rx[i] |= (uint8_t)(1u << bit);
+            GPIOB->BSRR = 1u << 13;
+            delay_us(5);
+        }
+        delay_us(16);
+    }
+    GPIOB->BSRR = 1u << 12;
 }
 
 /* ------------------------------------------------------------------ settings in flash */

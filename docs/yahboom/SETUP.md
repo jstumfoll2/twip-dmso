@@ -197,3 +197,18 @@ each with a recording:
 3. `set ctl 2`: the same with the neural networks learning. Check the loop time in `status`.
 
 Put the recordings where I can read them and I will compare them with the simulation.
+
+## 9. Drive it with the PS2 controller
+
+Do this after part 7 works. Plug the receiver into the PS2 connector with the battery off.
+
+1. Switch the controller on. In the console type `pad` with the sticks released, then with the left stick
+   pushed up, then with the right stick pushed left. **Check:** "controller ok", then forward 0.25,
+   then turn left 1.50. "No stick data": press START to wake the controller, or MODE for the sticks.
+2. Hold the left stick up, switch the **controller** off, and type `pad` again after a second.
+   **Check:** forward is 0. If it still says 0.25, the receiver repeats its last reading: do not drive
+   the robot, and tell me.
+3. `set pad 1`, then `save`.
+4. Hold the robot upright and still, press START on the controller, and let go when it beeps.
+5. Left stick drives, right stick turns, R1 doubles the speed. SELECT cuts the motors, so catch
+   the robot first.

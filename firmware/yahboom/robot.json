@@ -9,8 +9,8 @@
   "imu_height_m": 0.03,
   "motor_R_ohm": 4.0,
   "motor_km_Nm_per_A": 0.1569,
-  "motor_ke_Vs_per_rad": 0.3269,
-  "rotor_inertia_at_wheel_kgm2": 0.0006,
+  "motor_ke_Vs_per_rad": 0.342,
+  "rotor_inertia_at_wheel_kgm2": 0.00088,
   "_source": {
     "mass_body_kg": "Yahboom parameter_LQR.m (1.000 kg total minus wheels)",
     "mass_wheel_kg": "Yahboom parameter_LQR.m",
@@ -21,7 +21,7 @@
     "imu_height_m": "guess",
     "motor_R_ohm": "shop listing, 12 V / 3 A stall",
     "motor_km_Nm_per_A": "shop listing, 4.8 kg cm / 3 A stall",
-    "motor_ke_Vs_per_rad": "shop listing, 333 rpm no-load with 0.15 A assumed",
-    "rotor_inertia_at_wheel_kgm2": "estimate, not published"
+    "motor_ke_Vs_per_rad": "measured 2026-12-25, robot.py motor: left 0.332, right 0.352",
+    "rotor_inertia_at_wheel_kgm2": "measured time constant 76 ms left, 58 ms right; provisional, scales with km/R"
   }
 }

@@ -26,7 +26,7 @@ typedef enum { CTL_LQR = 0, CTL_CFB = 1, CTL_CFB_NN = 2 } ctl_t;
 /* Constants computed by scripts/gen_yahboom_firmware.py from robot.json. */
 typedef struct {
     uint32_t id; /* checksum of the numbers below: ties a log to a design */
-    float dt, r, m_per_count, alpha;
+    float dt, r, m_per_count, alpha, half_track;
     float F[N][N], G[N];
     float K[N], Kyaw[2];
     float th_ss, u_ss; /* tilt and voltage per m/s of steady forward speed */
@@ -49,7 +49,7 @@ typedef struct {
 } net_t;
 
 typedef struct {
-    /* settings, change only while disarmed (except vdes and trim) */
+    /* settings, change only while disarmed (except vdes, turn and trim) */
     est_t est;
     fb_t fb;
     ctl_t ctl;
@@ -59,6 +59,7 @@ typedef struct {
     float deadzone; /* V added in the direction of the command */
     float vmax;     /* V, limit on the command before deadzone compensation */
     float vdes;     /* m/s */
+    float turn;     /* rad/s, positive to the left (counterclockwise from above) */
 
     /* state */
     bool filter_on, started;
@@ -67,7 +68,7 @@ typedef struct {
     float xk[N];    /* Kalman */
     float xhat[N], W[NPHI][2], phi_prev[NPHI], fhat[2];
     bool have_phi;
-    float x1d;
+    float x1d, yaw_ref; /* where it should be: m along the path, m of half wheel difference */
     float q[3][2];
     net_t nn[2];
     float u_prev;

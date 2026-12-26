@@ -4,7 +4,7 @@
  * core, set the motors, queue telemetry.  The main loop handles commands and the key.
  *
  * The motors are off after every reset.  They run only
- *   - ARMED: KEY1 was pressed, then the robot was held still near upright, or
+ *   - ARMED: KEY1 (or START on the controller, if enabled) was pressed, then the robot was held still near upright, or
  *   - TEST: a "test" or "ramp" command, limited in voltage and time.
  */
 #include "app.h"
@@ -14,6 +14,7 @@
 
 #include "board.h"
 #include "link_uart.h"
+#include "pad.h"
 #include "twip_core.h"
 
 #define DEG 0.017453293f
@@ -30,6 +31,10 @@
 #define VBAT_ARM 10.5f
 #define VBAT_CUT 9.6f /* Yahboom's own alarm level for the 3S pack */
 #define TEST_VMAX 8.0f
+
+/* How fast the commanded speeds follow the sticks. */
+#define DRIVE_ACCEL 0.5f /* m/s^2 */
+#define TURN_ACCEL 6.0f  /* rad/s^2 */
 
 typedef enum { ST_CAL, ST_IDLE, ST_ARMING, ST_ARMED, ST_TEST, ST_RAMP } state_t;
 typedef enum { STOP_NONE, STOP_USER, STOP_TILT, STOP_SPEED, STOP_TRAVEL, STOP_BATTERY, STOP_IMU, STOP_TIMING, STOP_DONE } stop_t;
@@ -82,6 +87,11 @@ static int ramp_wheel, ramp_dir;
 static float ramp_v, ramp_result[2];
 static int32_t ramp_c0;
 
+/* PS2 controller */
+static bool pad_on;           /* setting: the sticks drive the robot */
+static pad_t pad;
+static volatile float pad_v, pad_turn;
+
 /* run statistics */
 static float tilt_mean, x_last;
 static uint32_t run_ticks, mean_n;
@@ -91,6 +101,13 @@ static void stop(stop_t why)
     motors_kill();
     last_stop = why;
     state = ST_IDLE;
+}
+
+static void start_arming(void)
+{
+    arm_timer = 10 * TICK_HZ;
+    arm_still = 0;
+    state = ST_ARMING;
 }
 
 static void calibrate(const imu_raw_t *r)
@@ -117,6 +134,11 @@ static void calibrate(const imu_raw_t *r)
 static int16_t milli(float v) { return (int16_t)(v * 1000.0f); }
 
 static int16_t sat16(float v) { return (int16_t)(v > 32767 ? 32767 : v < -32767 ? -32767 : v); }
+
+static float toward(float x, float target, float step)
+{
+    return x < target - step ? x + step : x > target + step ? x - step : target;
+}
 
 void app_tick(void)
 {
@@ -182,6 +204,7 @@ void app_tick(void)
             c0r = cr;
             m.cl = m.cr = 0;
             core.pos_prev = core.yaw_prev = 0;
+            if (pad_on) core.vdes = core.turn = 0;
             core_start(&core, &m);
             tilt_mean = 0;
             run_ticks = mean_n = cap_count = 0;
@@ -192,10 +215,14 @@ void app_tick(void)
         }
         break;
     case ST_ARMED: {
+        if (pad_on) {
+            core.vdes = toward(core.vdes, pad_v, DRIVE_ACCEL / TICK_HZ);
+            core.turn = toward(core.turn, pad_turn, TURN_ACCEL / TICK_HZ);
+        }
         core_step(&core, &m);
         x_last = core.y[0];
         run_ticks++;
-        if (run_ticks > 5 * TICK_HZ) /* standing by now: the mean tilt is the sensor offset */
+        if (run_ticks > 5 * TICK_HZ && core.vdes == 0 && core.turn == 0) /* standing by now: the mean tilt is the sensor offset */
             tilt_mean += (core.tilt - tilt_mean) / (float)++mean_n;
         if (fabsf(core.tilt) > TILT_LIMIT) stop(STOP_TILT);
         else if (fabsf(core.y[1]) > SPEED_LIMIT) stop(STOP_SPEED);
@@ -330,9 +357,25 @@ static void say(const char *s)
 
 /* ------------------------------------------------------------------ saved settings */
 
-static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax"};
+static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad"};
 #define SAVED_N (sizeof SAVED / sizeof *SAVED)
 #define SAVE_MAGIC 0x54574950u
+
+static bool app_set(const char *name, float v)
+{
+    if (strcmp(name, "pad")) return core_set(&core, name, v);
+    if (v != 0 && v != 1) return false;
+    pad_on = v == 1;
+    core.vdes = core.turn = 0;
+    return true;
+}
+
+static float app_get(const char *name)
+{
+    float v = pad_on;
+    if (strcmp(name, "pad")) core_get(&core, name, &v);
+    return v;
+}
 
 static uint32_t checksum(const uint32_t *w, uint32_t n)
 {
@@ -345,8 +388,7 @@ static bool settings_save(void)
 {
     uint32_t w[SAVED_N + 3] = {SAVE_MAGIC, DESIGN.id};
     for (unsigned i = 0; i < SAVED_N; i++) {
-        float v = 0;
-        core_get(&core, SAVED[i], &v);
+        float v = app_get(SAVED[i]);
         memcpy(&w[2 + i], &v, 4);
     }
     w[SAVED_N + 2] = checksum(w, SAVED_N + 2);
@@ -364,7 +406,7 @@ static int settings_load(void)
     for (unsigned i = 0; i < SAVED_N; i++) {
         float v;
         memcpy(&v, &w[2 + i], 4);
-        core_set(&core, SAVED[i], v);
+        app_set(SAVED[i], v);
     }
     return 1;
 }
@@ -424,11 +466,9 @@ static void status(void)
     put_hex(DESIGN.id, 8);
     send_text();
     for (unsigned i = 0; i < SAVED_N; i++) {
-        float v = 0;
-        core_get(&core, SAVED[i], &v);
         put(SAVED[i]);
         put("=");
-        put_num(v, 4);
+        put_num(app_get(SAVED[i]), 4);
         put(" ");
     }
     send_text();
@@ -440,6 +480,31 @@ static void status(void)
         put(" deg (\"autotrim\" removes it)");
         send_text();
     }
+}
+
+static void pad_status(void)
+{
+    float v, turn;
+    pad_drive(&pad, &v, &turn);
+    put(pad.ok ? "controller ok" : "no stick data");
+    put(", id 0x");
+    put_hex(pad.id, 2);
+    put(", buttons 0x");
+    put_hex(pad.buttons, 4);
+    put(", sticks ");
+    put_num(pad.lx, 0);
+    put(" ");
+    put_num(pad.ly, 0);
+    put(" ");
+    put_num(pad.rx, 0);
+    put(" ");
+    put_num(pad.ry, 0);
+    put(", forward ");
+    put_num(v, 2);
+    put(" m/s, turn left ");
+    put_num(turn, 2);
+    put(pad_on ? " rad/s, driving on" : " rad/s, driving off");
+    send_text();
 }
 
 static void command(char *line)
@@ -462,12 +527,20 @@ static void command(char *line)
         return;
     }
     if (!strcmp(w, "set") && a && number(b, &v)) {
-        bool live = !strcmp(a, "vdes") || !strcmp(a, "trim");
+        bool live = !strcmp(a, "vdes") || !strcmp(a, "turn") || !strcmp(a, "trim");
         if (state != ST_IDLE && !live) {
-            say("error: only vdes and trim can change while running");
+            say("error: only vdes, turn and trim can change while running");
             return;
         }
-        say(core_set(&core, a, v) ? "ok" : "error: unknown setting or value out of range");
+        if (pad_on && (!strcmp(a, "vdes") || !strcmp(a, "turn"))) {
+            say("error: the controller drives, \"set pad 0\" first");
+            return;
+        }
+        say(app_set(a, v) ? "ok" : "error: unknown setting or value out of range");
+        return;
+    }
+    if (!strcmp(w, "pad")) {
+        pad_status();
         return;
     }
     if (state != ST_IDLE) {
@@ -536,7 +609,7 @@ static void command(char *line)
         dumping = false;
         say("dump done");
     } else {
-        say("error: unknown command. status stop stream set zero autotrim cal save defaults capdiv test ramp dump");
+        say("error: unknown command. status stop stream set zero autotrim cal save defaults capdiv test ramp dump pad");
     }
 }
 
@@ -573,6 +646,29 @@ void app_init(void)
     board_start_tick(TICK_HZ);
 }
 
+/* START arms like KEY1, SELECT stops, the sticks drive.  Without good readings, or until
+ * the sticks have been centered once after arming, the robot stands still. */
+static void pad_update(void)
+{
+    static bool was_ok, centered;
+    float v, turn;
+    pad_poll(&pad);
+    if (pad.ok != was_ok) say(pad.ok ? "controller connected" : "controller lost");
+    was_ok = pad.ok;
+    pad_drive(&pad, &v, &turn);
+    if (!pad_on || !pad.ok || state != ST_ARMED)
+        centered = false;
+    else if (v == 0 && turn == 0)
+        centered = true;
+    pad_v = centered ? v : 0;
+    pad_turn = centered ? turn : 0;
+    if (!pad_on) return;
+    if (pad.pressed & PAD_SELECT)
+        stop_request = true;
+    else if (pad.pressed & PAD_START && state == ST_IDLE)
+        start_arming();
+}
+
 static void report_ramp(void)
 {
     put("breakaway forward ");
@@ -587,12 +683,16 @@ void app_poll(void)
 {
     static bool key_was;
     static state_t was = ST_CAL;
-    static uint32_t key_t;
+    static uint32_t key_t, pad_t0;
     polls++;
     char *line = link_line();
     if (line) command(line);
 
     uint32_t t = ticks;
+    if (t - pad_t0 >= TICK_HZ / 50) { /* right after a tick: it fits before the next one */
+        pad_t0 = t;
+        pad_update();
+    }
     bool key = key_down();
     if (key != key_was && t - key_t > TICK_HZ / 20) { /* 50 ms debounce */
         key_was = key;
@@ -600,9 +700,7 @@ void app_poll(void)
         if (key && state >= ST_ARMING) {
             stop_request = true;
         } else if (key && state == ST_IDLE) {
-            arm_timer = 10 * TICK_HZ;
-            arm_still = 0;
-            state = ST_ARMING;
+            start_arming();
         }
     }
     state_t now = state;

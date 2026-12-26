@@ -300,3 +300,122 @@ def test_swing_recovers_inertia():
     t = np.arange(0, 12, DT)
     rate = 0.8 * np.exp(-0.1 * t) * np.sin(w * t) + 0.02 + np.random.default_rng(0).normal(scale=0.005, size=t.size)
     assert inertia_from_swing(swing_period(t, rate), M, h) == pytest.approx(I, rel=0.03)
+
+
+# ------------------------------------------------------------------ PS2 controller
+
+START, SELECT, R1 = 1 << 3, 1 << 0, 1 << 11
+
+
+def pad(app, buttons=0, lx=128, ly=128, rx=128, ry=128, mode=0x73):
+    keys = ~buttons & 0xFFFF
+    app.board.pad[:] = [0xFF, mode, 0x5A, keys & 0xFF, keys >> 8, rx, ry, lx, ly]
+
+
+def drive_mode(robot):
+    pad(robot.app)
+    assert robot.app.command("set pad 1") == ["ok"]
+    robot.run(0.2)
+    return robot
+
+
+@needs_cc
+def test_controller_arms_drives_and_stops(robot):
+    app = drive_mode(robot).app
+    pad(app, START)
+    robot.run(0.1)
+    pad(app)
+    robot.run(0.6)
+    assert robot.state == ARMED
+    robot.held = False
+    robot.run(2)
+    x0 = robot.X[0]
+    pad(app, ly=0)
+    robot.run(4)
+    assert robot.X[1] == pytest.approx(0.25, abs=0.05) and robot.X[0] - x0 > 0.5
+    pad(app, ly=255)
+    robot.run(4)
+    assert robot.X[1] == pytest.approx(-0.25, abs=0.05)
+    pad(app)
+    robot.run(6)
+    assert abs(robot.X[1]) < 0.03 and robot.state == ARMED
+    pad(app, SELECT)
+    robot.run(0.1)
+    assert robot.state == IDLE and not app.board.motors_on
+
+
+@needs_cc
+def test_fast_button_stays_within_the_limits(robot):
+    arm(drive_mode(robot)).run(2)
+    for ly in (0, 255, 0):
+        pad(robot.app, R1, ly=ly)
+        robot.run(4)
+        assert robot.state == ARMED
+        assert abs(robot.X[1]) == pytest.approx(0.5, abs=0.1)
+
+
+@needs_cc
+def test_losing_the_controller_stops_the_driving_not_the_balancing(robot):
+    arm(drive_mode(robot)).run(1)
+    pad(robot.app, ly=0)
+    robot.run(3)
+    assert robot.X[1] > 0.2
+    robot.app.board.pad[:] = [0xFF] * 9
+    robot.run(6)
+    assert robot.state == ARMED and abs(robot.X[1]) < 0.03
+    assert "controller lost" in robot.app.text
+
+
+@needs_cc
+@pytest.mark.parametrize("frame", [[0] * 9, [0xFF] * 9, [0xFF, 0x41, 0x5A, 0, 0, 0, 0, 0, 0], [0xFF, 0x73, 0, 0, 0, 0, 0, 0, 0]])
+def test_bad_frames_do_nothing(robot, frame):
+    drive_mode(robot)
+    robot.app.board.pad[:] = frame
+    robot.run(1)
+    assert robot.state == IDLE
+
+
+@needs_cc
+def test_controller_is_ignored_unless_enabled(robot):
+    pad(robot.app, START, ly=0)
+    robot.run(0.5)
+    assert robot.state == IDLE
+    arm(robot).run(3)
+    assert abs(robot.X[0]) < 0.05
+    assert "forward 0.25" in robot.app.command("pad")[0]
+
+
+@needs_cc
+def test_stick_held_while_arming_does_not_drive(robot):
+    drive_mode(robot)
+    pad(robot.app, ly=0)
+    arm(robot).run(3)
+    assert abs(robot.X[0]) < 0.05
+    pad(robot.app)
+    robot.run(0.2)
+    pad(robot.app, ly=0)
+    robot.run(3)
+    assert robot.X[1] > 0.2
+
+
+@needs_cc
+@pytest.mark.parametrize("rx,sign", [(0, 1), (255, -1)])
+def test_right_stick_turns_and_heading_then_holds(robot, rx, sign):
+    """Stick left drives the right wheel forward: counterclockwise from above."""
+    arm(drive_mode(robot)).run(1)
+    b = robot.app.board
+    pad(robot.app, rx=rx)
+    robot.run(0.1)
+    assert sign * (b.vr - b.vl) > 0.5
+    pad(robot.app)
+    robot.run(1)
+    assert sign * (b.vr - b.vl) < 2.0  # these wheels never turn: the reference must not run away
+    assert robot.state == ARMED
+
+
+@needs_cc
+def test_controller_setting_is_saved(robot):
+    assert robot.app.command("set pad 1") == ["ok"]
+    assert "error" in robot.app.command("set vdes 0.1")[0]
+    assert "error" in robot.app.command("set pad 2")[0]
+    assert robot.app.command("save") == ["ok, saved"]
