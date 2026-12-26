@@ -53,7 +53,7 @@ final class ControlView extends View {
         unit = Math.min(h / 100f, w / 190f);
         reach = 21 * unit;
         stickY = h * 0.6f;
-        driveX = 34 * unit + w * 0.01f;
+        driveX = 40 * unit;
         turnX = w - driveX;
         float cx = w / 2f, half = Math.min(26 * unit, (turnX - driveX) / 2 - reach - 13 * unit);
         go.set(cx - half, h * 0.32f, cx + half, h * 0.53f);
