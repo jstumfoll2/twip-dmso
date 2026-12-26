@@ -1,0 +1,85 @@
+1500 samples, 7.50 s
+distance +156.2 cm; speed (0.1 s avg) max +0.427 m/s, min -0.611 m/s, mean +0.209
+  left wheel max +0.440 min -0.611; right max +0.417 min -0.611 m/s
+  turn rate (from wheels) max |0.32| rad/s
+   0.0- 0.5 s  v -0.448 m/s  tilt  -6.71 deg  u -3.53 V  vl -3.60 vr -3.75 V
+   0.5- 1.0 s  v +0.194 m/s  tilt  +1.13 deg  u +1.77 V  vl +1.93 vr +1.96 V
+   1.0- 1.5 s  v +0.074 m/s  tilt  -4.11 deg  u +1.15 V  vl +1.23 vr +1.32 V
+   1.5- 2.0 s  v +0.281 m/s  tilt  -7.28 deg  u +3.64 V  vl +3.77 vr +3.91 V
+   2.0- 2.5 s  v +0.333 m/s  tilt  -5.69 deg  u +3.67 V  vl +3.73 vr +4.01 V
+   2.5- 3.0 s  v +0.298 m/s  tilt  -7.33 deg  u +3.50 V  vl +3.54 vr +3.85 V
+   3.0- 3.5 s  v +0.319 m/s  tilt  -7.42 deg  u +3.72 V  vl +3.74 vr +4.10 V
+   3.5- 4.0 s  v +0.335 m/s  tilt  -7.50 deg  u +3.91 V  vl +3.92 vr +4.31 V
+   4.0- 4.5 s  v +0.369 m/s  tilt  -7.07 deg  u +4.31 V  vl +4.28 vr +4.73 V
+   4.5- 5.0 s  v +0.394 m/s  tilt  -6.51 deg  u +4.46 V  vl +4.40 vr +4.92 V
+   5.0- 5.5 s  v +0.397 m/s  tilt  -6.52 deg  u +4.48 V  vl +4.41 vr +4.95 V
+   5.5- 6.0 s  v +0.387 m/s  tilt  -4.60 deg  u +4.23 V  vl +4.19 vr +4.67 V
+   6.0- 6.5 s  v +0.218 m/s  tilt  -0.85 deg  u +2.01 V  vl +1.97 vr +2.39 V
+   6.5- 7.0 s  v -0.015 m/s  tilt  -2.83 deg  u -0.35 V  vl -0.56 vr -0.37 V
+   7.0- 7.5 s  v +0.002 m/s  tilt  -2.82 deg  u +0.06 V  vl +0.03 vr +0.12 V
+tilt (complementary, raw gyro): max +6.06 min -14.76 deg; accel-only tilt range -39.9..+76.9
+u: peak |8.00| V, RMS 3.60 V, mean +2.47 V
+vl: peak |8.30| V, RMS 3.63 V, mean +2.46 V
+vr: peak |8.16| V, RMS 3.92 V, mean +2.74 V
+  vl at the 8 V limit (|v| >= 7.95): 1.1% ; above 6 V: 2.8%
+  vr at the 8 V limit (|v| >= 7.95): 1.1% ; above 6 V: 3.5%
+  u at the 8 V limit (|v| >= 7.95): 1.0% ; above 6 V: 2.5%
+buzz 8-14 Hz in gyro: peak 11.20 Hz amplitude 2.40 deg/s, band RMS 5.47 deg/s
+buzz 8-14 Hz in u: peak 11.20 Hz amplitude 0.123 V, band RMS 0.269 V
+[first balance, dz 0.3] buzz 8-14 Hz in gyro: peak 10.53 Hz amplitude 1.81 deg/s, band RMS 4.41 deg/s
+[first balance, dz 0.3] buzz 8-14 Hz in u: peak 11.47 Hz amplitude 0.094 V, band RMS 0.219 V
+slowest 1.5 s of the drive (5.75 s, mean |v| 0.148 m/s): gyro 8-14 Hz peak 11.3 Hz amp 11.20 deg/s, band RMS 14.58
+
+--- Commanded speed, recovered (the capture has no vdes column)
+Method: run the firmware's C core (FirmwareCore, est 0 fb 0 ctl 0, gyro bias -1.339 deg/s) on the
+recorded sensor data with vdes = 0; the recorded u minus that core's -K.y is (u_ss + k2)*vdes + k1*x1d,
+with x1d' = vdes.  Solved forward; the one free constant set by vdes = 0 over the last 0.5 s (robot still).
+Check: nothing in the method knows the 0.5 m/s cap or the 0.5 m/s^2 ramp, and the result shows both.
+k1 -1.9210 k2 -20.6503 k3 23.7609  u_ss 10.1786  a -10.4718
+core speed y1 vs encoder: max +0.442 min -0.619 m/s
+core tilt y2: mean over 1.5-6 s -5.24 deg, over 6.5-7.5 s -1.49 deg
+x1d0 offset fixed so vdes = 0 at the end: c = -1.358 m
+   t     vdes   actual  x1d - x (m)
+  0.00  -0.290  -0.520  -0.330
+  0.25  -0.192  -0.344  -0.270
+  0.50  -0.064  +0.266  -0.311
+  0.75  +0.065  +0.091  -0.355
+  1.00  +0.191  +0.059  -0.340
+  1.25  +0.316  +0.105  -0.296
+  1.50  +0.442  +0.212  -0.240
+  1.75  +0.499  +0.347  -0.190
+  2.00  +0.499  +0.360  -0.160
+  2.25  +0.499  +0.307  -0.116
+  2.50  +0.499  +0.297  -0.068
+  2.75  +0.500  +0.299  -0.016
+  3.00  +0.500  +0.318  +0.031
+  3.25  +0.500  +0.319  +0.076
+  3.50  +0.500  +0.325  +0.121
+  3.75  +0.500  +0.343  +0.162
+  4.00  +0.500  +0.356  +0.201
+  4.25  +0.500  +0.380  +0.233
+  4.50  +0.500  +0.389  +0.261
+  4.75  +0.500  +0.397  +0.288
+  5.00  +0.500  +0.397  +0.313
+  5.25  +0.500  +0.397  +0.339
+  5.50  +0.436  +0.398  +0.359
+  5.75  +0.311  +0.365  +0.357
+  6.00  +0.186  +0.284  +0.337
+  6.25  +0.111  +0.152  +0.317
+  6.50  +0.031  +0.013  +0.318
+  6.75  -0.000  -0.039  +0.326
+  7.00  +0.000  +0.010  +0.330
+  7.25  -0.000  -0.005  +0.329
+recovered vdes after 1 s: max +0.500, min -0.000, steepest slope 0.50 m/s^2 (0.1 s smoothing)
+core tilt (firmware filter) after 0.25 s: max +8.18 deg at 0.71 s, min -12.42 deg at 0.49 s; after 0.6 s -6.36..+8.18
+peak |u| outside 0.40-0.60 s: 6.53 V (|vl| 6.65, |vr| 6.82); all samples at the 8 V limit are 0.445-0.515 s
+
+--- Jolt at 0.45 s while reversing: gyro -239 deg/s in one sample, wheels -0.42 -> +0.45 m/s in 0.1 s,
+u at +8 V for 70 ms.  The recovered command passes smoothly through zero there, so it was not commanded.
+
+--- Buzz 8-14 Hz, matched 4.5 s windows (peak f, peak amplitude, band-limited RMS of gyro; band RMS of u)
+ drive 1.5-6.0 s, steady forward, dz 0.2:    11.3 Hz 1.45 deg/s  RMS 5.22 deg/s  u 0.264 V
+ first balance 0.0-4.5 s, standing, dz 0.3: 11.6 Hz 2.48 deg/s  RMS 3.77 deg/s  u 0.189 V
+ first balance 1.5-6.0 s:                   11.6 Hz 1.94 deg/s  RMS 3.84 deg/s  u 0.191 V
+ first balance 3.0-7.5 s:                   10.7 Hz 1.79 deg/s  RMS 3.22 deg/s  u 0.160 V
+(the whole-recording figures above include the jolt and the braking)
