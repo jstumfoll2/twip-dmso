@@ -42,7 +42,7 @@ Text lines at 460800 baud, easiest through `scripts/robot.py console`.
 |---|---|
 | `status` | state, battery, loop time, settings |
 | `stop` | motors off |
-| `set NAME VALUE` | see below; only while idle, except `vdes` and `trim` |
+| `set NAME VALUE` | see below; only while idle, except `vdes`, `turn` and `trim` |
 | `zero` | the robot is being held at its balance point: make that tilt zero |
 | `autotrim` | use the mean tilt of the last run as zero |
 | `save`, `defaults` | store the settings in flash; go back to the design values |
@@ -51,6 +51,7 @@ Text lines at 460800 baud, easiest through `scripts/robot.py console`.
 | `ramp l\|r` | find the breakaway voltage; wheels off the ground |
 | `dump` | send the on-board recording of the last run (last 7.5 s; `capdiv 4` gives 30 s) |
 | `stream on\|off` | telemetry |
+| `pad` | what the PS2 controller is sending |
 
 | Setting | |
 |---|---|
@@ -61,8 +62,27 @@ Text lines at 460800 baud, easiest through `scripts/robot.py console`.
 | `trim` | rad, tilt offset |
 | `dz`, `vmax` | V, deadzone compensation and command limit |
 | `vdes` | m/s, forward speed, up to 0.5 |
+| `turn` | rad/s, turn rate, left positive, up to 2 |
+| `pad` | 1 = the PS2 controller drives the robot; 0 after a reset unless saved |
 
 The DMSO always runs, so its estimates are in the logs even while `fb` is 0.
+
+## PS2 controller
+
+The receiver plugs into the PS2 connector (PB12 to PB15). Its wiring and protocol follow
+Yahboom's course. `set pad 1` turns it on, `save` keeps it.
+
+| Control | |
+|---|---|
+| left stick or arrows, up and down | drive, up to 0.25 m/s |
+| right stick or arrows, left and right | turn, up to 1.5 rad/s |
+| R1 held | drive up to 0.5 m/s |
+| START | the same as KEY1 when idle: hold the robot upright and still |
+| SELECT | motors off. The robot falls: hold it first |
+
+The sticks set the speed reference (`vdes`, `turn`) of whichever controller is selected with
+`ctl`, ramped at 0.5 m/s². With the sticks centered the robot holds its place. If the readings
+stop for 0.2 s it slows down and stands still, still balancing.
 
 ## Loop time
 

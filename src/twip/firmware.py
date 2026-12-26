@@ -88,7 +88,7 @@ def design_constants(p: RobotParams, imu_height: float, dt: float = DT) -> dict:
     cfb = CommandFilteredBackstepping(K, TrackingModel.build(p, 0.0, dt), np.zeros(4), FLAT_GAINS, output="flat")
     g = FLAT_GAINS
     return dict(
-        dt=dt, r=p.r, m_per_count=2 * math.pi * p.r / COUNTS_PER_REV, alpha=ALPHA ** (dt / DT),
+        dt=dt, r=p.r, m_per_count=2 * math.pi * p.r / COUNTS_PER_REV, alpha=ALPHA ** (dt / DT), half_track=p.d,
         F=F, G=G.ravel(), K=K, Kyaw=yaw_gain(p, dt), th_ss=per_mps[0], u_ss=per_mps[1],
         Km=dmso.Km, gamma=dmso.gamma, kappa=dmso.kappa, scale=dmso.basis.scales,
         L=L, H=kf.H, Dv=kf.Dv,
@@ -213,6 +213,7 @@ class _Fake(ctypes.Structure):
         ("imu_ok", ctypes.c_int32), ("key", ctypes.c_int32),
         ("vl", ctypes.c_float), ("vr", ctypes.c_float),
         ("motors_on", ctypes.c_int32), ("buzzer", ctypes.c_int32), ("led", ctypes.c_int32),
+        ("pad", ctypes.c_uint8 * 9),
     ]
 
 
@@ -222,7 +223,7 @@ class FirmwareApp:
 
     def __init__(self, build_dir: Path):
         lib = Path(build_dir) / "libtwipapp.so"
-        src = [FIRMWARE_DIR / d for d in ("core/twip_core.c", "core/design.c", "target/app.c", "host/fake_board.c")]
+        src = [FIRMWARE_DIR / d for d in ("core/twip_core.c", "core/design.c", "target/app.c", "target/pad.c", "host/fake_board.c")]
         subprocess.run(["cc", "-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-shared", "-fPIC",
                         "-Wl,-Bsymbolic", f"-I{FIRMWARE_DIR / 'core'}", f"-I{FIRMWARE_DIR / 'target'}", "-o", str(lib),
                         *map(str, src), "-lm"], check=True)

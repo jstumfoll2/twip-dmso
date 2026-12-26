@@ -5,6 +5,7 @@
  *   PA6 PA7   left encoder,  TIM3        PB6 PB7  right encoder, TIM4
  *   PB11 PB10 MPU6050 SCL SDA: swapped with respect to the I2C2 peripheral, so bit-banged
  *   PA9 PA10  USART1 to the CH340 (USB-C)
+ *   PB12 PB13 PB14 PB15  PS2 receiver: select, clock, data in, command out
  *   PA5       battery / 4.03             PB3  LED (high = on)
  *   PA8       KEY1 (low = pressed)       PA11 buzzer (high = on)
  */
@@ -37,6 +38,8 @@ bool imu_init(uint8_t *who_am_i);
 bool imu_read(imu_raw_t *r);
 float battery_volts(void);
 bool key_down(void);
+/* Exchange n bytes with the PS2 receiver, least significant bit first. */
+void pad_transfer(const uint8_t *tx, uint8_t *rx, int n);
 void led(bool on);
 void buzzer(bool on);
 

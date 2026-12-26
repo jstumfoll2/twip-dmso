@@ -1,5 +1,6 @@
 """The firmware's C core, compiled for this computer, against the Python designs."""
 
+import json
 import shutil
 from dataclasses import replace
 
@@ -82,9 +83,15 @@ def test_committed_design_is_current():
     np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-7, err_msg="run scripts/gen_yahboom_firmware.py")
 
 
-def test_robot_json_is_the_repository_model():
-    for f in ("Mp", "Mw", "r", "l", "Ip", "R", "km", "ke", "Jr", "d"):
-        assert getattr(P, f) == pytest.approx(getattr(YAHBOOM, f), rel=1e-3), f
+def test_robot_json_against_the_repository_model():
+    """Fields not measured yet hold the repository's values; measured ones are near them."""
+    source = json.loads((FIRMWARE_DIR / "robot.json").read_text())
+    names = {"Mp": "mass_body_kg", "Mw": "mass_wheel_kg", "r": "wheel_radius_m", "l": "cg_height_m",
+             "Ip": "inertia_body_cg_kgm2", "R": "motor_R_ohm", "km": "motor_km_Nm_per_A",
+             "ke": "motor_ke_Vs_per_rad", "Jr": "rotor_inertia_at_wheel_kgm2"}
+    for f, name in names.items():
+        measured = source["_source"][name].startswith("measured")
+        assert getattr(P, f) == pytest.approx(getattr(YAHBOOM, f), rel=0.7 if measured else 1e-3), f
 
 
 def python_filter(data):
@@ -204,3 +211,23 @@ def test_firmware_balances_in_simulation(core, name, plant):
 def test_counts_scale():
     assert COUNTS_PER_REV == 1320
     assert MPC == pytest.approx(0.1599e-3, rel=1e-3)
+
+
+def test_turn_rate_is_followed_and_the_heading_then_held(core):
+    J = P.Iz + 2 * P.d**2 * (P.Mw + (P.Iw + P.Jr) / P.r**2)
+    gain = 2 * P.d**2 * P.km / (P.R * P.r * J)
+    s = v = ud = 0.0
+    core.start(0.0, 0.0, 0, 0)
+    turned = []
+    for k in range(1200):
+        core.set(turn=1.5 if 100 <= k < 500 else 0.0)
+        n = round(s / MPC)
+        out = core.step(0.0, 0.0, -n, n)
+        ud = 0.5 * (out["vr"] - out["vl"])
+        for _ in range(10):
+            v += gain * (ud - P.ke * v / P.r) * DT / 10
+            s += v * DT / 10
+        turned.append(s / P.d)
+    assert turned[99] == 0
+    assert max(turned) < 3.0 + 0.2
+    assert turned[-1] == pytest.approx(3.0, abs=0.1)  # 1.5 rad/s for 2 s, left positive

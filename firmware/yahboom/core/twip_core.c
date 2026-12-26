@@ -197,7 +197,7 @@ void core_start(core_t *c, const meas_t *m)
     memset(c->W, 0, sizeof c->W);
     memset(c->fhat, 0, sizeof c->fhat);
     c->have_phi = false;
-    c->x1d = 0.0f;
+    c->x1d = c->yaw_ref = 0.0f;
     c->q[0][0] = c->y[1] - D->b * c->y[3];
     c->q[1][0] = c->y[2];
     c->q[2][0] = c->y[3];
@@ -234,7 +234,12 @@ void core_step(core_t *c, const meas_t *m)
     c->x1d += c->vdes * D->dt;
     c->u = c->u_prev = u;
 
-    float ud = clampf(-c->Kyaw[0] * yaw - c->Kyaw[1] * yaw_vel, 2.0f);
+    /* Heading: hold yaw_ref, which moves at the commanded turn rate.  It never runs far
+     * ahead of a blocked wheel, so the robot does not whip round when it comes free. */
+    float yaw_rate = c->turn * D->half_track;
+    float ud = clampf(D->u_ss * yaw_rate - c->Kyaw[0] * (yaw - c->yaw_ref) - c->Kyaw[1] * (yaw_vel - yaw_rate), 2.0f);
+    if (yaw_rate != 0.0f)
+        c->yaw_ref = yaw + clampf(c->yaw_ref + yaw_rate * D->dt - yaw, 0.05f);
     float vl = u - ud, vr = u + ud;
     c->vl = vl + c->deadzone * clampf(vl * 5.0f, 1.0f); /* full compensation above 0.2 V */
     c->vr = vr + c->deadzone * clampf(vr * 5.0f, 1.0f);
@@ -253,9 +258,9 @@ float core_wnorm(const core_t *c)
 static float *tunable(core_t *c, const char *s)
 {
     static const char *const names[] = {"k1", "k2", "k3", "k4", "ky1", "ky2", "trim",
-                                        "bias", "dz", "vmax", "vdes"};
+                                        "bias", "dz", "vmax", "vdes", "turn"};
     float *const p[] = {&c->K[0], &c->K[1], &c->K[2], &c->K[3], &c->Kyaw[0], &c->Kyaw[1],
-                        &c->trim, &c->gyro_bias, &c->deadzone, &c->vmax, &c->vdes};
+                        &c->trim, &c->gyro_bias, &c->deadzone, &c->vmax, &c->vdes, &c->turn};
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
         if (!strcmp(s, names[i]))
             return p[i];
@@ -282,7 +287,7 @@ bool core_set(core_t *c, const char *name, float v)
     if (!p)
         return false;
     if ((p == &c->vmax && (v < 0 || v > 11)) || (p == &c->deadzone && (v < 0 || v > 3)) ||
-        (p == &c->vdes && fabsf(v) > 0.5f) || (p == &c->trim && fabsf(v) > 0.35f))
+        (p == &c->vdes && fabsf(v) > 0.5f) || (p == &c->turn && fabsf(v) > 2.0f) || (p == &c->trim && fabsf(v) > 0.35f))
         return false;
     *p = v;
     return true;

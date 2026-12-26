@@ -15,6 +15,7 @@ typedef struct {
     /* outputs */
     float vl, vr;
     int32_t motors_on, buzzer, led;
+    uint8_t pad[9]; /* what the PS2 receiver answers; zeros = nothing connected */
 } fake_t;
 
 fake_t fake = {.vbat = 12.0f, .imu_ok = 1};
@@ -50,6 +51,7 @@ bool imu_init(uint8_t *who) { *who = 0x68; return true; }
 bool imu_read(imu_raw_t *r) { memcpy(r, fake.imu, sizeof *r); return fake.imu_ok; }
 float battery_volts(void) { return fake.vbat; }
 bool key_down(void) { return fake.key; }
+void pad_transfer(const uint8_t *to, uint8_t *rx, int n) { (void)to; memcpy(rx, fake.pad, (size_t)n); }
 void led(bool on) { fake.led = on; }
 void buzzer(bool on) { fake.buzzer = on; }
 bool flash_save(const uint32_t *w, uint32_t n) { memcpy(saved, w, 4 * n); return true; }
