@@ -563,6 +563,17 @@ def test_backs_off_from_a_wall(robot, height, speed):
 
 
 @needs_cc
+@pytest.mark.parametrize("drag,low,high", [(0, 0.38, 0.45), (0.29, 0.47, 0.53)])
+def test_drag_setting_makes_up_for_rolling_resistance(robot, drag, low, high):
+    robot.push = carpet(0.7)
+    assert robot.app.command(f"set drag {drag}") == ["ok"]
+    send(drive_by_phone(robot), "D100,0", 4)
+    assert low < robot.X[1] < high
+    send(robot, "D0,0", 4)
+    assert abs(robot.X[1]) < 0.03
+
+
+@needs_cc
 @pytest.mark.parametrize("force", [0.0, 0.7, 1.0])  # 0.7 N matches the recorded drive of 2026-12-25
 def test_free_driving_is_never_taken_for_a_wall(robot, force):
     robot.push = carpet(force)

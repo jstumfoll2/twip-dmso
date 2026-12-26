@@ -93,8 +93,9 @@ static void dmso_step(core_t *c, const float y[N], float u)
 
 static float lqr(const core_t *c, const float x[N])
 {
-    float e[N] = {x[0] - c->x1d, x[1] - c->vdes, x[2] - D->th_ss * c->vdes, x[3]};
-    return D->u_ss * c->vdes - dot4(c->K, e);
+    float drag = c->drag * clampf(c->vdes * 10.0f, 1.0f); /* in full from 0.1 m/s */
+    float e[N] = {x[0] - c->x1d, x[1] - c->vdes, x[2] - D->th_ss * c->vdes - D->drag_tilt * drag, x[3]};
+    return D->u_ss * c->vdes + drag - dot4(c->K, e);
 }
 
 static float net_forward(net_t *n, int k, const float P[NN_IN])
@@ -258,9 +259,9 @@ float core_wnorm(const core_t *c)
 static float *tunable(core_t *c, const char *s)
 {
     static const char *const names[] = {"k1", "k2", "k3", "k4", "ky1", "ky2", "trim",
-                                        "bias", "dz", "vmax", "vdes", "turn"};
+                                        "bias", "dz", "drag", "vmax", "vdes", "turn"};
     float *const p[] = {&c->K[0], &c->K[1], &c->K[2], &c->K[3], &c->Kyaw[0], &c->Kyaw[1],
-                        &c->trim, &c->gyro_bias, &c->deadzone, &c->vmax, &c->vdes, &c->turn};
+                        &c->trim, &c->gyro_bias, &c->deadzone, &c->drag, &c->vmax, &c->vdes, &c->turn};
     for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
         if (!strcmp(s, names[i]))
             return p[i];
@@ -286,7 +287,7 @@ bool core_set(core_t *c, const char *name, float v)
     }
     if (!p)
         return false;
-    if ((p == &c->vmax && (v < 0 || v > 11)) || (p == &c->deadzone && (v < 0 || v > 3)) ||
+    if ((p == &c->vmax && (v < 0 || v > 11)) || (p == &c->deadzone && (v < 0 || v > 3)) || (p == &c->drag && (v < 0 || v > 1)) ||
         (p == &c->vdes && fabsf(v) > 0.5f) || (p == &c->turn && fabsf(v) > 2.0f) || (p == &c->trim && fabsf(v) > 0.35f))
         return false;
     *p = v;
