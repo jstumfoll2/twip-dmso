@@ -472,3 +472,66 @@ def test_key_cancels_the_warning(robot):
     rest(robot, -25).press().run(0.5)
     robot.press().run(3)
     assert robot.state == IDLE and not robot.app.board.motors_on and not robot.app.board.buzzer
+
+
+# ------------------------------------------------------------------ phone
+
+
+def send(robot, line, seconds):
+    """What the app does: repeat the command ten times a second."""
+    for _ in range(round(seconds * 10)):
+        robot.app.phone(line + "\n")
+        robot.run(0.1)
+    return robot
+
+
+@needs_cc
+def test_phone_starts_drives_and_stops(robot):
+    app = robot.app
+    assert app.command("set phone 1") == ["ok"]
+    send(robot, "D0,0", 0.3)
+    send(robot, "GO", 0.1)
+    send(robot, "D0,0", 0.7)
+    assert robot.state == ARMED
+    robot.held = False
+    send(robot, "D50,0", 4)
+    assert robot.X[1] == pytest.approx(0.25, abs=0.05)
+    app.phone_lines()
+    send(robot, "D0,0", 4)
+    assert abs(robot.X[1]) < 0.03
+    b = app.board
+    send(robot, "D0,100", 0.2)
+    assert b.vr - b.vl > 0.5  # left: the right wheel runs ahead
+    state, stop, battery, tilt, _ = map(int, app.phone_lines()[-1][1:].split(","))
+    assert (state, stop, battery) == (ARMED, 0, 120) and abs(tilt) < 5
+    send(robot, "STOP", 0.1)
+    assert robot.state == IDLE and not b.motors_on
+
+
+@needs_cc
+def test_losing_the_phone_stops_the_driving_not_the_balancing(robot):
+    robot.app.command("set phone 1")
+    arm(robot)
+    send(robot, "D0,0", 1)
+    send(robot, "D100,0", 3)
+    assert robot.X[1] > 0.4
+    robot.run(6)
+    assert robot.state == ARMED and abs(robot.X[1]) < 0.03
+    assert "phone lost" in robot.app.text
+
+
+@needs_cc
+@pytest.mark.parametrize("line", ["D100", "D101,0", "D-,0", "D,", "DD50,0", "D50,0,0", "GO GO", "D" + "9" * 60, "\xff\xfe", "OK+CONN"])
+def test_garbled_phone_lines_do_nothing(robot, line):
+    robot.app.command("set phone 1")
+    send(robot, line, 0.5)
+    assert robot.state == IDLE
+    arm(robot)
+    send(robot, line, 1)
+    assert robot.state == ARMED and abs(robot.X[1]) < 0.05
+
+
+@needs_cc
+def test_phone_is_ignored_unless_enabled(robot):
+    send(robot, "GO", 1)
+    assert robot.state == IDLE and not robot.app.phone_lines()

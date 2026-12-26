@@ -6,6 +6,7 @@
  *   PB11 PB10 MPU6050 SCL SDA: swapped with respect to the I2C2 peripheral, so bit-banged
  *   PA9 PA10  USART1 to the CH340 (USB-C)
  *   PB12 PB13 PB14 PB15  PS2 receiver: select, clock, data in, command out
+ *   PC12 PD2  UART5 to the Bluetooth module: out, in
  *   PA5       battery / 4.03             PB3  LED (high = on)
  *   PA8       KEY1 (low = pressed)       PA11 buzzer (high = on)
  */
@@ -40,6 +41,8 @@ float battery_volts(void);
 bool key_down(void);
 /* Exchange n bytes with the PS2 receiver, least significant bit first. */
 void pad_transfer(const uint8_t *tx, uint8_t *rx, int n);
+int phone_getc(void); /* next byte from the Bluetooth module, or -1 */
+void phone_write(const char *s, unsigned n); /* all of it or, if the buffer is full, nothing */
 void led(bool on);
 void buzzer(bool on);
 

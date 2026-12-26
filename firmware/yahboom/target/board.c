@@ -116,8 +116,8 @@ void board_init(void)
     DBGMCU_CR |= 1u << 8; /* watchdog stops while a debugger halts the core */
 
     RCC_AHBENR |= 1;                                                     /* DMA1 */
-    RCC_APB2ENR |= 1 | (7u << 2) | (1u << 9) | (1u << 13) | (1u << 14);  /* AFIO, GPIOA-C, ADC1, TIM8, USART1 */
-    RCC_APB1ENR |= (1u << 1) | (1u << 2) | (1u << 4);                    /* TIM3, TIM4, TIM6 */
+    RCC_APB2ENR |= 1 | (0xFu << 2) | (1u << 9) | (1u << 13) | (1u << 14);  /* AFIO, GPIOA-D, ADC1, TIM8, USART1 */
+    RCC_APB1ENR |= (1u << 1) | (1u << 2) | (1u << 4) | (1u << 20);       /* TIM3, TIM4, TIM6, UART5 */
     motors_kill();
     AFIO_MAPR = 2u << 24; /* SWD stays, JTAG off: frees PB3 for the LED */
 
@@ -128,6 +128,14 @@ void board_init(void)
     GPIOB->CRL = (GPIOB->CRL & 0x00FF0FFFu) | PIN(3, OUT_PP) | PIN(6, IN_PULL) | PIN(7, IN_PULL);
     GPIOB->CRH = (GPIOB->CRH & 0x000000FFu) | PIN(10, OUT_OD) | PIN(11, OUT_OD) | PIN(12, OUT_PP) | PIN(13, OUT_PP) |
                  PIN(14, IN_PULL) | PIN(15, OUT_PP);
+
+    GPIOC->CRH = (GPIOC->CRH & 0xFFF0FFFFu) | PIN(12, AF_PP);
+    GPIOD->ODR = 1u << 2;
+    GPIOD->CRL = (GPIOD->CRL & 0xFFFFF0FFu) | PIN(2, IN_PULL);
+    UART5->BRR = CPU_HZ / 2 / 9600;
+    UART5->CR1 = (1u << 13) | (1u << 5) | (1u << 3) | (1u << 2); /* on, RX interrupt, TX, RX */
+    NVIC_IPR(IRQ_UART5) = 0x10; /* above the control tick: a byte takes 1 ms, a step up to 3 ms */
+    NVIC_ISER(IRQ_UART5 / 32) = 1u << (IRQ_UART5 % 32);
 
     TIM8->PSC = 0;
     TIM8->ARR = PWM_TOP - 1;
@@ -337,6 +345,45 @@ void pad_transfer(const uint8_t *tx, uint8_t *rx, int n)
         delay_us(16);
     }
     GPIOB->BSRR = 1u << 12;
+}
+
+/* ------------------------------------------------------------------ Bluetooth module */
+
+static uint8_t bt_rx[128], bt_tx[128];
+static volatile uint32_t bt_rx_head, bt_rx_tail, bt_tx_head, bt_tx_tail;
+
+void UART5_IRQHandler(void)
+{
+    uint32_t sr = UART5->SR;
+    if (sr & 0x2F) { /* data or an error: reading DR clears both */
+        uint8_t c = (uint8_t)UART5->DR;
+        if ((sr & (1u << 5)) && bt_rx_head - bt_rx_tail < sizeof bt_rx)
+            bt_rx[bt_rx_head++ % sizeof bt_rx] = c;
+    }
+    if (UART5->CR1 & (1u << 7) && sr & (1u << 7)) {
+        if (bt_tx_tail != bt_tx_head)
+            UART5->DR = bt_tx[bt_tx_tail++ % sizeof bt_tx];
+        else
+            UART5->CR1 &= ~(1u << 7);
+    }
+}
+
+int phone_getc(void)
+{
+    if (bt_rx_tail == bt_rx_head) return -1;
+    int c = bt_rx[bt_rx_tail % sizeof bt_rx];
+    bt_rx_tail++;
+    return c;
+}
+
+void phone_write(const char *s, unsigned n)
+{
+    if (sizeof bt_tx - (bt_tx_head - bt_tx_tail) < n) return;
+    for (unsigned i = 0; i < n; i++) bt_tx[(bt_tx_head + i) % sizeof bt_tx] = (uint8_t)s[i];
+    irq_off();
+    bt_tx_head += n;
+    UART5->CR1 |= 1u << 7;
+    irq_on();
 }
 
 /* ------------------------------------------------------------------ settings in flash */

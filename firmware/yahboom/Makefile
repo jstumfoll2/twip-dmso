@@ -13,7 +13,7 @@ PORT  ?= /dev/ttyUSB0
 B     := build
 WARN  ?=          # CI sets -Werror
 
-SRC := core/twip_core.c core/design.c target/startup.c target/board.c target/link_uart.c target/pad.c target/app.c
+SRC := core/twip_core.c core/design.c target/startup.c target/board.c target/link_uart.c target/pad.c target/phone.c target/app.c
 OBJ := $(SRC:%.c=$(B)/%.o)
 
 CFLAGS := -mcpu=cortex-m3 -mthumb -O2 -g -std=gnu11 -Wall -Wextra -Wshadow -Wdouble-promotion $(WARN) \

@@ -75,7 +75,20 @@ char *link_line(void)
     return line;
 }
 
+static const char *phone_in = "";
+static char phone_out[4096];
+static uint32_t phone_out_n;
+int phone_getc(void) { return *phone_in ? (unsigned char)*phone_in++ : -1; }
+void phone_write(const char *s, unsigned n)
+{
+    if (phone_out_n + n > sizeof phone_out) phone_out_n = 0;
+    memcpy(phone_out + phone_out_n, s, n);
+    phone_out_n += n;
+}
+
 /* Python side */
+void h_phone(const char *s) { static char b[256]; strncpy(b, s, sizeof b - 1); phone_in = b; }
+uint32_t h_phone_take(char *to) { uint32_t n = phone_out_n; memcpy(to, phone_out, n); phone_out_n = 0; return n; }
 fake_t *h_fake(void) { return &fake; }
 void h_command(const char *s) { strncpy(line, s, sizeof line - 1); have_line = true; }
 void h_tick(void) { cycles += CPU_HZ / 200; app_tick(); }

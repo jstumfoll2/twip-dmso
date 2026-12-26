@@ -15,6 +15,7 @@
 #include "board.h"
 #include "link_uart.h"
 #include "pad.h"
+#include "phone.h"
 #include "twip_core.h"
 
 #define DEG 0.017453293f
@@ -96,10 +97,11 @@ static int ramp_wheel, ramp_dir;
 static float ramp_v, ramp_result[2];
 static int32_t ramp_c0;
 
-/* PS2 controller */
-static bool pad_on;           /* setting: the sticks drive the robot */
+/* driving: settings that let the PS2 controller or the phone command the robot */
+static bool pad_on, phone_on;
 static pad_t pad;
-static volatile float pad_v, pad_turn;
+static phone_t phone;
+static volatile float drive_v, drive_turn;
 
 /* run statistics */
 static float tilt_mean, x_last;
@@ -216,7 +218,7 @@ void app_tick(void)
             c0r = cr;
             m.cl = m.cr = 0;
             core.pos_prev = core.yaw_prev = 0;
-            if (pad_on) core.vdes = core.turn = 0;
+            if (pad_on || phone_on) core.vdes = core.turn = 0;
             core_start(&core, &m);
             tilt_mean = 0;
             run_ticks = mean_n = cap_count = 0;
@@ -227,9 +229,9 @@ void app_tick(void)
         }
         break;
     case ST_ARMED: {
-        if (pad_on) {
-            core.vdes = toward(core.vdes, pad_v, DRIVE_ACCEL / TICK_HZ);
-            core.turn = toward(core.turn, pad_turn, TURN_ACCEL / TICK_HZ);
+        if (pad_on || phone_on) {
+            core.vdes = toward(core.vdes, drive_v, DRIVE_ACCEL / TICK_HZ);
+            core.turn = toward(core.turn, drive_turn, TURN_ACCEL / TICK_HZ);
         }
         core_step(&core, &m);
         x_last = core.y[0];
@@ -369,20 +371,21 @@ static void say(const char *s)
 
 /* ------------------------------------------------------------------ saved settings */
 
-static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad", "up"};
+static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad", "up", "phone"};
 #define SAVED_N (sizeof SAVED / sizeof *SAVED)
 #define SAVE_MAGIC 0x54574950u
 
 static bool app_set(const char *name, float v)
 {
     bool up = !strcmp(name, "up");
-    if (!up && strcmp(name, "pad")) return core_set(&core, name, v);
+    bool ph = !strcmp(name, "phone");
+    if (!up && !ph && strcmp(name, "pad")) return core_set(&core, name, v);
     if (v != 0 && v != 1) return false;
     if (up) {
         up_on = v == 1;
         return true;
     }
-    pad_on = v == 1;
+    *(ph ? &phone_on : &pad_on) = v == 1;
     core.vdes = core.turn = 0;
     return true;
 }
@@ -391,6 +394,7 @@ static float app_get(const char *name)
 {
     float v = pad_on;
     if (!strcmp(name, "up")) return up_on;
+    if (!strcmp(name, "phone")) return phone_on;
     if (strcmp(name, "pad")) core_get(&core, name, &v);
     return v;
 }
@@ -555,8 +559,8 @@ static void command(char *line)
             say("error: only vdes, turn and trim can change while running");
             return;
         }
-        if (pad_on && (!strcmp(a, "vdes") || !strcmp(a, "turn"))) {
-            say("error: the controller drives, \"set pad 0\" first");
+        if ((pad_on || phone_on) && (!strcmp(a, "vdes") || !strcmp(a, "turn"))) {
+            say("error: the controller or phone drives, \"set pad 0\" and \"set phone 0\" first");
             return;
         }
         say(app_set(a, v) ? "ok" : "error: unknown setting or value out of range");
@@ -669,27 +673,42 @@ void app_init(void)
     board_start_tick(TICK_HZ);
 }
 
-/* START arms like KEY1, SELECT stops, the sticks drive.  Without good readings, or until
- * the sticks have been centered once after arming, the robot stands still. */
-static void pad_update(void)
+/* The PS2 controller, or else the phone, drives.  START or GO arms like KEY1, SELECT or
+ * STOP cuts the motors.  Without fresh commands, or until they have been zero once after
+ * arming, the robot stands still. */
+static void drive_update(uint32_t t)
 {
-    static bool was_ok, centered;
+    static bool pad_was, phone_was, centered;
+    static uint32_t report_t;
     float v, turn;
     pad_poll(&pad);
-    if (pad.ok != was_ok) say(pad.ok ? "controller connected" : "controller lost");
-    was_ok = pad.ok;
+    phone_poll(&phone, t, TICK_HZ);
+    if (pad.ok != pad_was) say(pad.ok ? "controller connected" : "controller lost");
+    if (phone.ok != phone_was) say(phone.ok ? "phone connected" : "phone lost");
+    pad_was = pad.ok;
+    phone_was = phone.ok;
+
+    bool by_pad = pad_on && pad.ok, by_phone = !by_pad && phone_on && phone.ok;
     pad_drive(&pad, &v, &turn);
-    if (!pad_on || !pad.ok || state != ST_ARMED)
+    if (!by_pad) {
+        v = by_phone ? phone.v : 0;
+        turn = by_phone ? phone.turn : 0;
+    }
+    if (!(by_pad || by_phone) || state != ST_ARMED)
         centered = false;
     else if (v == 0 && turn == 0)
         centered = true;
-    pad_v = centered ? v : 0;
-    pad_turn = centered ? turn : 0;
-    if (!pad_on) return;
-    if (pad.pressed & PAD_SELECT)
+    drive_v = centered ? v : 0;
+    drive_turn = centered ? turn : 0;
+
+    if ((pad_on && pad.pressed & PAD_SELECT) || (phone_on && phone.stop))
         stop_request = true;
-    else if (pad.pressed & PAD_START && state == ST_IDLE)
+    else if (((pad_on && pad.pressed & PAD_START) || (phone_on && phone.go)) && state == ST_IDLE)
         start_arming();
+    if (phone_on && t - report_t >= TICK_HZ / 2) {
+        report_t = t;
+        phone_report(state, last_stop, vbat, core.y[2] / DEG, state == ST_ARMED ? core.y[0] : 0);
+    }
 }
 
 static void report_ramp(void)
@@ -714,7 +733,7 @@ void app_poll(void)
     uint32_t t = ticks;
     if (t - pad_t0 >= TICK_HZ / 50) { /* right after a tick: it fits before the next one */
         pad_t0 = t;
-        pad_update();
+        drive_update(t);
     }
     bool key = key_down();
     if (key != key_was && t - key_t > TICK_HZ / 20) { /* 50 ms debounce */

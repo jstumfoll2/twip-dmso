@@ -7,6 +7,7 @@ int main(void);
 void TIM6_IRQHandler(void);
 void USART1_IRQHandler(void);
 void DMA1_CH4_IRQHandler(void);
+void UART5_IRQHandler(void);
 
 void Reset_Handler(void)
 {
@@ -41,9 +42,10 @@ __attribute__((section(".vectors"), used)) static const vector_t vectors[16 + IR
     [1] = Reset_Handler,
     [2 ... 15 + IRQ_DMA1_CH4] = Fault_Handler,
     [17 + IRQ_DMA1_CH4 ... 15 + IRQ_USART1] = Fault_Handler,
-    [17 + IRQ_USART1 ... 15 + IRQ_TIM6] = Fault_Handler,
+    [17 + IRQ_USART1 ... 15 + IRQ_UART5] = Fault_Handler,
     [17 + IRQ_TIM6 ... 15 + IRQ_COUNT] = Fault_Handler,
     [16 + IRQ_DMA1_CH4] = DMA1_CH4_IRQHandler,
     [16 + IRQ_USART1] = USART1_IRQHandler,
+    [16 + IRQ_UART5] = UART5_IRQHandler,
     [16 + IRQ_TIM6] = TIM6_IRQHandler,
 };

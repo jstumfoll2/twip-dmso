@@ -20,11 +20,13 @@ typedef struct {
 #define GPIOA ((gpio_t *)0x40010800)
 #define GPIOB ((gpio_t *)0x40010C00)
 #define GPIOC ((gpio_t *)0x40011000)
+#define GPIOD ((gpio_t *)0x40011400)
 #define TIM3 ((tim_t *)0x40000400)
 #define TIM4 ((tim_t *)0x40000800)
 #define TIM6 ((tim_t *)0x40001000)
 #define TIM8 ((tim_t *)0x40013400)
 #define USART1 ((usart_t *)0x40013800)
+#define UART5 ((usart_t *)0x40005000)
 #define ADC1 ((adc_t *)0x40012400)
 #define DMA1_ISR REG(0x40020000)
 #define DMA1_IFCR REG(0x40020004)
@@ -60,6 +62,6 @@ typedef struct {
 #define DWT_CTRL REG(0xE0001000)
 #define DWT_CYCCNT REG(0xE0001004)
 
-enum { IRQ_DMA1_CH4 = 14, IRQ_USART1 = 37, IRQ_TIM6 = 54, IRQ_COUNT = 60 };
+enum { IRQ_DMA1_CH4 = 14, IRQ_USART1 = 37, IRQ_UART5 = 53, IRQ_TIM6 = 54, IRQ_COUNT = 60 };
 
 #endif

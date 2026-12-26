@@ -223,14 +223,15 @@ class FirmwareApp:
 
     def __init__(self, build_dir: Path):
         lib = Path(build_dir) / "libtwipapp.so"
-        src = [FIRMWARE_DIR / d for d in ("core/twip_core.c", "core/design.c", "target/app.c", "target/pad.c", "host/fake_board.c")]
+        src = [FIRMWARE_DIR / d for d in ("core/twip_core.c", "core/design.c", "target/app.c", "target/pad.c", "target/phone.c", "host/fake_board.c")]
         subprocess.run(["cc", "-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-ffp-contract=off", "-shared", "-fPIC",
                         "-Wl,-Bsymbolic", f"-I{FIRMWARE_DIR / 'core'}", f"-I{FIRMWARE_DIR / 'target'}", "-o", str(lib),
                         *map(str, src), "-lm"], check=True)
         self._l = ctypes.CDLL(str(lib))
         self._l.h_fake.restype = ctypes.POINTER(_Fake)
         self._l.h_command.argtypes = [ctypes.c_char_p]
-        self._l.h_take.restype = ctypes.c_uint32
+        self._l.h_take.restype = self._l.h_phone_take.restype = ctypes.c_uint32
+        self._l.h_phone.argtypes = [ctypes.c_char_p]
         self.board = self._l.h_fake().contents
         self.set_attitude(0.0, 0.0)
         self._buf = ctypes.create_string_buffer(1 << 20)
@@ -262,6 +263,15 @@ class FirmwareApp:
             self._l.h_tick()
             self._l.app_poll()
         self._collect()
+
+    def phone(self, text: str) -> None:
+        """Bytes that arrive from the Bluetooth module."""
+        self._l.h_phone(text.encode())
+
+    def phone_lines(self) -> list[str]:
+        """What the robot sent to the phone since the last call."""
+        n = self._l.h_phone_take(self._buf)
+        return ctypes.string_at(self._buf, n).decode().splitlines()
 
     def command(self, line: str) -> list[str]:
         """Send a line and return the replies."""
