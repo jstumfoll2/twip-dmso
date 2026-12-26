@@ -522,6 +522,11 @@ static void pad_status(void)
     put(" m/s, turn left ");
     put_num(turn, 2);
     put(pad_on ? " rad/s, driving on" : " rad/s, driving off");
+    put(", readings ");
+    put_num((float)pad.good, 0);
+    put(" good ");
+    put_num((float)pad.bad, 0);
+    put(" bad");
     send_text();
 }
 

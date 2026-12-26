@@ -35,6 +35,7 @@ void pad_poll(pad_t *p)
     pad_transfer(READ, r, LEN);
     p->id = r[1];
     if ((r[1] >> 4) != 7 || r[2] != 0x5A) {
+        p->bad++;
         if (bad < LOST && ++bad == LOST) {
             p->ok = false;
             p->buttons = 0;
@@ -51,6 +52,7 @@ void pad_poll(pad_t *p)
     p->lx = r[7];
     p->ly = r[8];
     p->ok = true;
+    p->good++;
     bad = step = 0;
 }
 

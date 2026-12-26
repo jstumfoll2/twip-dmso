@@ -17,6 +17,7 @@ typedef struct {
     uint16_t buttons;
     uint16_t pressed; /* buttons that went down with this reading */
     uint8_t rx, ry, lx, ly; /* 0..255, left and up are 0 */
+    uint32_t good, bad; /* readings with and without stick data, since reset */
 } pad_t;
 
 /* One exchange with the receiver, about 1 ms. */
