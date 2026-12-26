@@ -1,0 +1,302 @@
+"""The firmware application (states, limits, commands, telemetry) on a fake board with a
+simulated robot, and the host side of its serial protocol."""
+
+import shutil
+
+import numpy as np
+import pytest
+
+from twip.dynamics import accelerations, derivative
+from twip.firmware import FirmwareApp, load_robot
+from twip.integrators import rk4
+from twip.robot_link import (
+    CaptureCollector,
+    FrameParser,
+    crc16,
+    fit_step,
+    inertia_from_swing,
+    motor_constants,
+    read_csv,
+    swing_period,
+    telemetry,
+    write_csv,
+)
+from twip.sensors import DEG, specific_force
+from twip.yahboom import COUNTS_PER_REV, DT, YAHBOOM
+
+needs_cc = pytest.mark.skipif(shutil.which("cc") is None, reason="needs a C compiler")
+RAD_PER_COUNT = 2 * np.pi / COUNTS_PER_REV
+
+
+class Robot:
+    """The nonlinear plant wired to the fake board."""
+
+    def __init__(self, app, tilt=0.0, offset=0.0):
+        self.app, self.X, self.offset, self.v = app, np.array([0, 0, tilt, 0.0]), offset, 0.0
+        self.held = True
+
+    def run(self, seconds):
+        p, b = YAHBOOM, self.app.board
+        for _ in range(round(seconds / DT)):
+            self.v = 0.5 * (b.vl + b.vr)
+            if self.held:
+                self.X[[1, 3]] = 0
+                acc = (0.0, 0.0)
+            else:
+                v = self.v
+                self.X = rk4(lambda t, x: derivative(x, v, p), self.X, 0, DT, DT / 10)
+                acc = accelerations(self.X, v, p)
+            ax, az = specific_force(self.X, *acc, 0.03)
+            self.app.set_attitude(np.arctan2(-ax, az) + self.offset, self.X[3])
+            b.cl = b.cr = round((self.X[0] / p.r + self.X[2]) / RAD_PER_COUNT)
+            self.app.tick()
+        return self
+
+    def press(self):
+        self.app.board.key = 1
+        self.run(0.1)
+        self.app.board.key = 0
+        self.run(0.1)
+        return self
+
+    @property
+    def state(self):
+        return telemetry(self.app.telemetry[-1])["state"]
+
+
+IDLE, ARMING, ARMED, TEST = 1, 2, 3, 4
+
+
+@pytest.fixture
+def app(tmp_path):
+    return FirmwareApp(tmp_path)
+
+
+@pytest.fixture
+def robot(app):
+    r = Robot(app).run(2.5)
+    assert r.state == IDLE
+    return r
+
+
+def arm(robot):
+    robot.press().run(0.5)
+    assert robot.state == ARMED and robot.app.board.motors_on
+    robot.held = False
+    return robot
+
+
+@needs_cc
+def test_calibration_waits_until_still(app):
+    r = Robot(app)
+    for i in range(40):
+        app.set_attitude(0.0, 0.1 * (-1) ** i)
+        app.tick(20)
+    assert r.state == 0 and not app.board.motors_on
+    app.set_attitude(0.0, 0.01)
+    app.tick(450)
+    assert r.state == IDLE
+    app.tick(10)
+    assert abs(telemetry(app.telemetry[-1])["thetadot"]) < 1e-3
+
+
+@needs_cc
+def test_arms_balances_and_stops_with_the_key(robot):
+    arm(robot).run(8)
+    assert robot.state == ARMED
+    assert abs(robot.X[2]) < 1 * DEG and abs(robot.X[0]) < 0.05
+    robot.press()
+    assert robot.state == IDLE and not robot.app.board.motors_on
+    assert any("stop: user" in t for t in robot.app.text)
+
+
+@needs_cc
+def test_autotrim_removes_an_imu_offset(app):
+    r = Robot(app, offset=1.5 * DEG).run(2.5)
+    r.X[2] = 0
+    arm(r).run(20)
+    assert r.state == ARMED
+    away = abs(r.X[0])
+    assert 0.1 < away < 0.5  # the offset holds it away from where it started
+    r.press()
+    assert "ok" in app.command("autotrim")[0]
+    r.X[:] = 0
+    r.held = True
+    r.run(1)
+    arm(r).run(20)
+    assert abs(r.X[0]) < 0.1 * away + 0.01
+
+
+@needs_cc
+def test_does_not_arm_when_tilted_or_low_on_battery(robot):
+    robot.X[2] = 10 * DEG
+    robot.run(2).press().run(2)
+    assert robot.state == ARMING and not robot.app.board.motors_on
+    robot.run(10)
+    assert robot.state == IDLE
+    robot.X[2] = 0
+    robot.app.board.vbat = 10.0
+    robot.run(3).press().run(1)
+    assert robot.state == IDLE and not robot.app.board.motors_on
+
+
+@needs_cc
+@pytest.mark.parametrize("fault,reason", [("tilt", "tilt"), ("imu", "imu"), ("dead imu", "imu"), ("battery", "battery"),
+                                          ("lifted", "speed"), ("pushed", "travel"), ("command", "user")])
+def test_stops(robot, fault, reason):
+    arm(robot).run(1)
+    b = robot.app.board
+    if fault == "tilt":
+        robot.held = True
+        for deg in np.arange(0, 60, 0.5):  # caught and laid down
+            robot.X[2] = deg * DEG
+            robot.run(DT)
+        robot.run(1)
+    elif fault == "imu":
+        b.imu_ok = 0
+        robot.run(0.02)
+    elif fault == "dead imu":
+        for _ in range(4):
+            b.imu[:] = [0] * 6
+            robot.app.tick()
+    elif fault == "battery":
+        b.vbat = 9.0
+        robot.run(1.5)
+    elif fault == "lifted":
+        robot.held = True
+        for _ in range(100):  # wheels spin up in the air
+            b.cl += 50
+            b.cr += 50
+            robot.app.tick()
+    elif fault == "pushed":
+        robot.held = True
+        for _ in range(500):
+            b.cl += 30
+            b.cr += 30
+            robot.app.tick()
+    else:
+        robot.app.command("stop")
+        robot.app.tick(2)
+    assert not b.motors_on
+    robot.app.tick(3)
+    assert any(f"stop: {reason}" in t for t in robot.app.text), robot.app.text[-3:]
+
+
+@needs_cc
+def test_one_bad_imu_sample_is_ridden_out(robot):
+    arm(robot).run(1)
+    robot.app.board.imu_ok = 0
+    robot.run(0.01)
+    robot.app.board.imu_ok = 1
+    robot.run(2)
+    assert robot.state == ARMED and abs(robot.X[2]) < 2 * DEG
+
+
+@needs_cc
+def test_stops_when_the_main_loop_hangs(robot):
+    arm(robot)
+    for _ in range(210):
+        robot.app._l.h_tick()
+    assert not robot.app.board.motors_on
+
+
+@needs_cc
+def test_motor_test_is_limited(robot):
+    app, b = robot.app, robot.app.board
+    assert "error" in app.command("test l 9 1")[0]
+    assert "error" in app.command("test l 3 60")[0]
+    assert app.command("test l 3 0.5")[0] == "ok"
+    app.tick(5)
+    assert b.vl == pytest.approx(3) and b.vr == 0
+    assert "error" in app.command("set k1 0")[0]
+    app.tick(110)
+    assert not b.motors_on and robot.state == IDLE
+
+
+@needs_cc
+def test_ramp_reports_breakaway(robot):
+    app, b = robot.app, robot.app.board
+    app.command("ramp r")
+    for _ in range(3000):
+        if abs(b.vr) > 0.8:
+            b.cr += 2 if b.vr > 0 else -2
+        app.tick()
+    report = [t for t in app.text if t.startswith("breakaway")]
+    assert len(report) == 1
+    fwd, back = (float(report[0].split()[i]) for i in (2, 5))
+    assert 0.8 <= fwd < 0.95 and 0.8 <= back < 0.95
+
+
+@needs_cc
+def test_settings_and_save(robot):
+    app = robot.app
+    assert app.command("set k3 25.5") == ["ok"]
+    assert "error" in app.command("set vmax 50")[0]
+    assert "error" in app.command("nonsense")[0]
+    assert "error" in app.command("set k3 abc")[0]
+    assert app.command("save") == ["ok, saved"]
+    app.command("defaults")
+    assert "k3=25.5000" not in " ".join(app.command("status"))
+    app._l.app_init()
+    app._collect()
+    assert any("saved settings loaded" in t for t in app.text)
+    assert "k3=25.5000" in " ".join(app.command("status"))
+
+
+@needs_cc
+def test_capture_matches_telemetry(robot, tmp_path):
+    arm(robot).run(10)
+    robot.press()
+    robot.app.command("dump")
+    c = CaptureCollector()
+    for f in robot.app.capture:
+        c.feed(f)
+    rows = c.table()
+    assert len(rows) == 1500
+    tel = [t for t in map(telemetry, robot.app.telemetry) if t["state"] == ARMED][-1500:]
+    # the recorder's last record is the one written just before the stop
+    np.testing.assert_array_equal([r["gx"] for r in rows], [t["gx"] for t in tel])
+    np.testing.assert_allclose([r["u_mv"] for r in rows], [t["u_mv"] for t in tel])
+    write_csv(tmp_path / "c.csv", rows)
+    np.testing.assert_array_equal(read_csv(tmp_path / "c.csv")["ay"], [r["ay"] for r in rows])
+
+
+def frame(kind, body):
+    b = bytes([kind, len(body)]) + body
+    return b"\xa5\x5a" + b + crc16(b).to_bytes(2, "little")
+
+
+def test_parser_survives_noise_and_splits():
+    assert crc16(b"123456789") == 0x29B1
+    good = [(2, b"hello"), (1, bytes(range(86))), (2, b"\xa5\x5a")]
+    corrupt = bytearray(frame(2, b"broken"))
+    corrupt[6] ^= 1
+    stream = b"\x00\xa5" + frame(*good[0]) + bytes(corrupt) + frame(*good[1]) + b"\xa5\x5a" + frame(*good[2])
+    p, got = FrameParser(), []
+    for i in range(0, len(stream), 7):
+        got += p.feed(stream[i : i + 7])
+    got += p.feed(frame(2, b"end" * 60))  # the stray header above needs bytes to be rejected
+    assert [g for g in got if g in good] == good and p.bad >= 1
+
+
+def test_motor_fit_recovers_the_simulated_motor():
+    p, _ = load_robot()
+    vf, tau = 0.4, (p.Iw + p.Jr) * p.R / (p.km * p.ke)
+    t = np.arange(0, 1.5, DT)
+    fits = []
+    for V in (-6, -4, 4, 6):
+        w = (V - np.sign(V) * vf) / p.ke
+        a = w * (t - tau * (1 - np.exp(-t / tau)))
+        fits.append(fit_step(t, np.round(a / RAD_PER_COUNT) * RAD_PER_COUNT, V))
+    m = motor_constants(fits, p.R, p.km, p.Iw)
+    assert m["ke"] == pytest.approx(p.ke, rel=0.01)
+    assert m["friction_V"] == pytest.approx(vf, abs=0.03)
+    assert m["Jr"] == pytest.approx(p.Jr, rel=0.03)
+
+
+def test_swing_recovers_inertia():
+    M, h, I = 0.93, 0.08, 1.5e-3
+    w = np.sqrt(M * 9.81 * h / (I + M * h * h))
+    t = np.arange(0, 12, DT)
+    rate = 0.8 * np.exp(-0.1 * t) * np.sin(w * t) + 0.02 + np.random.default_rng(0).normal(scale=0.005, size=t.size)
+    assert inertia_from_swing(swing_period(t, rate), M, h) == pytest.approx(I, rel=0.03)
