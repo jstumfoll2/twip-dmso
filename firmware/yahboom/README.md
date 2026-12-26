@@ -63,9 +63,16 @@ Text lines at 460800 baud, easiest through `scripts/robot.py console`.
 | `dz`, `vmax` | V, deadzone compensation and command limit |
 | `vdes` | m/s, forward speed, up to 0.5 |
 | `turn` | rad/s, turn rate, left positive, up to 2 |
+| `up` | 1 = KEY1 also stands the robot up from its stabilizers; 0 after a reset unless saved |
 | `pad` | 1 = the PS2 controller drives the robot; 0 after a reset unless saved |
 
 The DMSO always runs, so its estimates are in the logs even while `fb` is 0.
+
+## Standing up by itself
+
+With `set up 1`, press KEY1 while the robot rests still on its stabilizers (a lean of 10 to 34°).
+It beeps for 1.5 s, during which KEY1 cancels, then the controller stands it up: it drives about
+40 cm toward the side it leans to and comes back. Use the floor, with a clear meter in front.
 
 ## PS2 controller
 

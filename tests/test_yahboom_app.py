@@ -419,3 +419,56 @@ def test_controller_setting_is_saved(robot):
     assert "error" in robot.app.command("set vdes 0.1")[0]
     assert "error" in robot.app.command("set pad 2")[0]
     assert robot.app.command("save") == ["ok, saved"]
+
+
+# ------------------------------------------------------------------ standing up from the stabilizers
+
+
+def rest(robot, deg):
+    robot.X[:] = 0, 0, deg * DEG, 0
+    robot.held = True
+    return robot.run(3)
+
+
+@needs_cc
+@pytest.mark.parametrize("deg", [-15, -25, -32])
+@pytest.mark.parametrize("ctl", [0, 1])
+def test_stands_up_from_the_stabilizers(robot, deg, ctl):
+    app = robot.app
+    assert app.command("set up 1") == ["ok"] and app.command(f"set ctl {ctl}") == ["ok"]
+    rest(robot, deg).press()
+    beeps = 0
+    for _ in range(10):
+        assert robot.state == ARMING and not app.board.motors_on
+        beeps += app.board.buzzer
+        robot.run(0.1)
+    assert beeps >= 2  # it warns first
+    while robot.state == ARMING:
+        robot.run(DT)
+    robot.held = False
+    far = 0
+    for _ in range(80):
+        robot.run(0.1)
+        far = max(far, abs(robot.X[0]))
+    assert robot.state == ARMED and abs(robot.X[2]) < 1 * DEG
+    assert far < 0.5 and abs(robot.X[0]) < 0.1  # drives under the body, then comes back
+
+
+@needs_cc
+def test_does_not_stand_up_unless_enabled_still_and_in_range(robot):
+    rest(robot, -25).press().run(3)
+    assert robot.state == ARMING  # off by default: still waiting to be held upright
+    robot.press()
+    robot.app.command("set up 1")
+    rest(robot, -60).press().run(3)
+    assert robot.state == ARMING and not robot.app.board.motors_on
+    robot.press()
+    assert robot.state == IDLE
+
+
+@needs_cc
+def test_key_cancels_the_warning(robot):
+    robot.app.command("set up 1")
+    rest(robot, -25).press().run(0.5)
+    robot.press().run(3)
+    assert robot.state == IDLE and not robot.app.board.motors_on and not robot.app.board.buzzer
