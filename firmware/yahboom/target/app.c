@@ -43,6 +43,17 @@
 #define DRIVE_ACCEL 0.5f /* m/s^2 */
 #define TURN_ACCEL 6.0f  /* rad/s^2 */
 
+/* Driven against something: the robot stands still while the reference is this far ahead, or
+ * leans without falling.  It then backs off, and takes no forward command until the stick is
+ * released. */
+#define BLOCK_LAG 0.2f /* m; free driving stays below 0.12 at low speed */
+#define ROCK_LAG 0.35f /* m; or this far while still being driven that way, when it rocks against it */
+#define BLOCK_LEAN (7.0f * DEG)
+#define BLOCK_SPEED 0.1f
+#define BLOCK_TIME (3 * TICK_HZ / 10)
+#define BACK_SPEED 0.25f
+#define BACK_TIME (3 * TICK_HZ / 2)
+
 typedef enum { ST_CAL, ST_IDLE, ST_ARMING, ST_ARMED, ST_TEST, ST_RAMP } state_t;
 typedef enum { STOP_NONE, STOP_USER, STOP_TILT, STOP_SPEED, STOP_TRAVEL, STOP_BATTERY, STOP_IMU, STOP_TIMING, STOP_DONE } stop_t;
 static const char *const STATE_NAME[] = {"calibrating", "idle", "arming", "ARMED", "test", "ramp"};
@@ -102,6 +113,9 @@ static bool pad_on, phone_on;
 static pad_t pad;
 static phone_t phone;
 static volatile float drive_v, drive_turn;
+static uint32_t block_n, back_left;
+static float block_dir; /* 1 or -1 after hitting something that way, 0 once the stick is released */
+static volatile uint32_t bumps;
 
 /* run statistics */
 static float tilt_mean, x_last;
@@ -149,6 +163,33 @@ static int16_t sat16(float v) { return (int16_t)(v > 32767 ? 32767 : v < -32767 
 static float toward(float x, float target, float step)
 {
     return x < target - step ? x + step : x > target + step ? x - step : target;
+}
+
+static void drive_step(void)
+{
+    float v = drive_v, turn = drive_turn, lag = core.x1d - core.y[0];
+    bool still = fabsf(core.y[1]) < BLOCK_SPEED && fabsf(core.y[3]) < ARM_RATE && run_ticks > 2 * UP_TIME;
+    block_n = still && !back_left && (fabsf(lag) > BLOCK_LAG || fabsf(core.tilt) > BLOCK_LEAN) ? block_n + 1 : 0;
+    bool rocks = run_ticks > 2 * UP_TIME && fabsf(lag) > ROCK_LAG && v * lag > 0;
+    if (block_n >= BLOCK_TIME || (rocks && !back_left)) {
+        block_n = 0;
+        block_dir = (fabsf(lag) > BLOCK_LAG ? lag > 0 : core.tilt < 0) ? 1.0f : -1.0f;
+        back_left = BACK_TIME;
+        core.x1d = core.y[0];
+        core.vdes = 0;
+        bumps++;
+    }
+    if (back_left) {
+        back_left--;
+        v = -block_dir * BACK_SPEED;
+        turn = 0;
+    } else if (v == 0) {
+        block_dir = 0;
+    } else if (v * block_dir > 0) {
+        v = 0;
+    }
+    core.vdes = toward(core.vdes, v, DRIVE_ACCEL / TICK_HZ);
+    core.turn = toward(core.turn, turn, TURN_ACCEL / TICK_HZ);
 }
 
 void app_tick(void)
@@ -221,6 +262,8 @@ void app_tick(void)
             if (pad_on || phone_on) core.vdes = core.turn = 0;
             core_start(&core, &m);
             tilt_mean = 0;
+            block_n = back_left = 0;
+            block_dir = 0;
             run_ticks = mean_n = cap_count = 0;
             late = 0;
             state = ST_ARMED;
@@ -229,10 +272,7 @@ void app_tick(void)
         }
         break;
     case ST_ARMED: {
-        if (pad_on || phone_on) {
-            core.vdes = toward(core.vdes, drive_v, DRIVE_ACCEL / TICK_HZ);
-            core.turn = toward(core.turn, drive_turn, TURN_ACCEL / TICK_HZ);
-        }
+        if (pad_on || phone_on) drive_step();
         core_step(&core, &m);
         x_last = core.y[0];
         run_ticks++;
@@ -687,6 +727,11 @@ static void drive_update(uint32_t t)
     if (phone.ok != phone_was) say(phone.ok ? "phone connected" : "phone lost");
     pad_was = pad.ok;
     phone_was = phone.ok;
+    static uint32_t bumps_said;
+    if (bumps != bumps_said) {
+        bumps_said = bumps;
+        say("blocked: backing off");
+    }
 
     bool by_pad = pad_on && pad.ok, by_phone = !by_pad && phone_on && phone.ok;
     pad_drive(&pad, &v, &turn);

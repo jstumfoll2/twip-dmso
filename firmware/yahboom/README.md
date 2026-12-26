@@ -80,6 +80,12 @@ It beeps for 1.5 s, during which KEY1 cancels, then the controller stands it up:
 `set phone 1` listens on the Bluetooth module (UART5, 9600 baud) for the app in `../../android`.
 Protocol: `target/phone.h`. A drive command older than 0.5 s counts as centered sticks.
 
+## Hitting something
+
+While the PS2 controller or the phone is on, a robot that is blocked (it stands still or rocks while its
+position reference runs ahead, or it leans without falling) backs off for 1.5 s. It then ignores the stick
+in that direction until the stick has been released.
+
 ## PS2 controller
 
 The receiver plugs into the PS2 connector (PB12 to PB15). Its wiring and protocol follow
