@@ -9,6 +9,9 @@ Taken on 25 December 2026 with the firmware on branch `claude/project-thread-0is
 | `balance_2026-12-25_1_status.txt` | `status` right after that run. |
 | `balance_2026-12-25_1_replay.txt` | `robot.py replay` on it: the DMSO offline and Corollary 3.2. |
 | `balance_2026-12-25_1_summary.txt` | Tilt from the complementary filter, position from the encoders, motor voltage: RMS, peak-to-peak and dominant frequencies. |
+| `phone_drive_fast_2026-12-25.csv` | `robot.py dump` after driving from the phone app on Fast (firmware 9b793ed, design 45e6ea38, dz 0.2): the last 7.5 s, reversing, a jolt at 0.45 s, about 4 s forward at full stick, stop; stopped by the user. The capture has no commanded-speed column. |
+| `drive_2026-12-25_1_status.txt` | `status` right after that drive. |
+| `phone_drive_fast_2026-12-25_summary.txt` | Speed, tilt, motor voltage and buzz, and the commanded speed recovered by rerunning the C core on the recording. |
 
 Motor test results, left / right: ke 0.332 / 0.352 V s/rad, running friction 0.48 / 0.34 V,
 breakaway 0.54-0.57 / 0.61-0.85 V, time constant 76 / 58 ms.
