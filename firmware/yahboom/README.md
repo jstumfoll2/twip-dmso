@@ -82,9 +82,9 @@ Protocol: `target/phone.h`. A drive command older than 0.5 s counts as centered 
 
 ## Hitting something
 
-While the PS2 controller or the phone is on, a robot that is blocked (it stands still or rocks while its
-position reference runs ahead, or it leans without falling) backs off for 1.5 s. It then ignores the stick
-in that direction until the stick has been released.
+While the PS2 controller or the phone is on, a robot that is blocked (it stays far slower than the
+command, or it leans without falling) backs off for 1.5 s. It then ignores the stick in that direction
+until the stick has been released. While driving, the position reference stays within 0.5 m of the robot.
 
 ## PS2 controller
 

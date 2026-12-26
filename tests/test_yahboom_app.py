@@ -510,21 +510,31 @@ def test_phone_starts_drives_and_stops(robot):
     assert robot.state == IDLE and not b.motors_on
 
 
+def push_axle_and_body(X, F, height):
+    """Accelerations from a horizontal force ``F`` on the body ``height`` above the axle."""
+    p, c = YAHBOOM, np.cos(X[2])
+    m11 = 2 * p.Mw + 2 * p.Iw / p.r**2 + p.Mp + 2 * p.Jr / p.r**2
+    m12 = -p.Mp * p.l * c + 2 * p.Jr / p.r
+    m22 = p.Ip + p.Mp * p.l**2 + 2 * p.Jr
+    return tuple(np.linalg.solve([[m11, m12], [m12, m22]], [F, -height * c * F]))
+
+
 def wall(x_wall, height):
     """A stiff wall that stops the body ``height`` above the axle."""
 
     def push(X):
-        p, c, s = YAHBOOM, np.cos(X[2]), np.sin(X[2])
-        depth = X[0] - height * s - x_wall
+        depth = X[0] - height * np.sin(X[2]) - x_wall
         if depth <= 0:
             return 0.0, 0.0
-        F = -max(0.0, 4000 * depth + 60 * (X[1] - height * c * X[3]))
-        m11 = 2 * p.Mw + 2 * p.Iw / p.r**2 + p.Mp + 2 * p.Jr / p.r**2
-        m12 = -p.Mp * p.l * c + 2 * p.Jr / p.r
-        m22 = p.Ip + p.Mp * p.l**2 + 2 * p.Jr
-        return tuple(np.linalg.solve([[m11, m12], [m12, m22]], [F, -height * c * F]))
+        F = -max(0.0, 4000 * depth + 60 * (X[1] - height * np.cos(X[2]) * X[3]))
+        return push_axle_and_body(X, F, height)
 
     return push
+
+
+def carpet(force):
+    """Rolling resistance in newtons."""
+    return lambda X: push_axle_and_body(X, -force * np.tanh(X[1] / 0.02), 0.0)
 
 
 def drive_by_phone(robot):
@@ -553,9 +563,11 @@ def test_backs_off_from_a_wall(robot, height, speed):
 
 
 @needs_cc
-def test_free_driving_is_never_taken_for_a_wall(robot):
+@pytest.mark.parametrize("force", [0.0, 0.7, 1.0])  # 0.7 N matches the recorded drive of 2026-12-25
+def test_free_driving_is_never_taken_for_a_wall(robot, force):
+    robot.push = carpet(force)
     drive_by_phone(robot)
-    for line in ("D100,0", "D-100,0", "D100,60", "D0,100", "D30,0", "D-30,-100", "D0,0"):
+    for line in ("D100,0", "D0,0", "D100,0", "D0,0", "D-100,0", "D100,60", "D0,100", "D40,0", "D-40,-100", "D0,0"):
         send(robot, line, 3)
     assert robot.state == ARMED and not any("blocked" in t for t in robot.app.text)
 
