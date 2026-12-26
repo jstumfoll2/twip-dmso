@@ -3,8 +3,9 @@
 From the box to balancing on our controller. Do the parts in order: each one ends with a
 check, and the next part assumes it passed.
 
-The firmware has been tested in simulation and on an emulated chip, but **never on a real
-board**. Parts 4 to 6 exist to catch what those tests cannot see.
+The firmware has been tested in simulation and on an emulated chip. On the real board, parts 2 to 4 and step 2 of part 5
+have been done (see the [firmware README](../../firmware/yahboom/README.md)); the motors and encoders
+have **not yet run** on it. Parts 4 to 6 exist to catch what the simulations cannot see.
 
 ## 1. Assemble it and run Yahboom's own program
 
@@ -29,10 +30,12 @@ sudo dnf install -y stm32flash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-If dnf has no `stm32flash`, build it from
+EPEL 9 has no `stm32flash` (checked on starforge, December 2026), so the last line fails there. Build it from
 [its download page](https://sourceforge.net/projects/stm32flash/files/) (version 0.7):
 
 ```bash
+curl -fL -o stm32flash-0.7.tar.gz https://sourceforge.net/projects/stm32flash/files/stm32flash-0.7.tar.gz/download
+sha256sum stm32flash-0.7.tar.gz   # c4c9cd8bec79da63b111d15713ef5cc2cd947deca411d35d6e3065e227dc414a
 tar xf stm32flash-0.7.tar.gz && cd stm32flash-0.7 && make && sudo make install
 ```
 
@@ -42,9 +45,11 @@ Give yourself the serial port and a fixed name for the robot:
 sudo usermod -aG dialout $USER
 echo 'SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", SYMLINK+="twip", ENV{ID_MM_DEVICE_IGNORE}="1"' | sudo tee /etc/udev/rules.d/60-twip.rules
 sudo udevadm control --reload
+sudo udevadm trigger --subsystem-match=tty --action=add   # names a robot that is already plugged in
 ```
 
-Log out and back in so the group applies.
+Log out and back in so the group applies, or until then put commands that use the port
+inside `sg dialout -c '...'`.
 
 Plug the robot's USB-C port into starforge with a **data** cable. The battery switch can stay off.
 
@@ -75,7 +80,8 @@ make -C firmware/yahboom
 
 ## 4. Copy the factory program, then flash ours
 
-Keep the robot on its side, battery switch off. USB alone powers the board.
+Keep the robot on its side or upside down, battery switch off. USB alone powers the board.
+Each of these commands resets the board, so a standing robot would fall.
 
 ```bash
 cd firmware/yahboom
@@ -86,10 +92,13 @@ This only asks the chip who it is. **Check:** it prints a device ID (0x0414 is e
 
 ```bash
 make backup PORT=/dev/twip
-ls -l backup/factory.bin
+ls -l backup/
 ```
 
-**Check:** the file is 262144 bytes. If the chip says it is read-protected, stop and do not
+**Check:** `factory.bin` is 262144 bytes, and `options.bin` starts with `a5 5a` (`xxd backup/options.bin`),
+which means the chip is not read-protected. `backup/SHA256SUMS` records both. On starforge's robot the
+factory program fills the first 65 KiB and its sha256 begins `295292d4`. The backup folder is not in git:
+keep a second copy somewhere else. If the chip says it is read-protected, stop and do not
 use `stm32flash -k`, which erases it. Yahboom's own copy is `stm32_Balance_Car_L.hex` in the
 "Large program" zip of its [download folder](https://drive.google.com/drive/folders/17m8sCOV8bcjjPoRU0qA2wQjn7H7WjvPT).
 
@@ -100,13 +109,14 @@ cd ../..
 
 `make restore PORT=/dev/twip` puts the factory program back at any time.
 
-If `make id` gets no answer, press RESET and run it again. If it still fails, the automatic reset does not
-work as I read it from the schematic. An ST-Link on the 4-pin SWD connector avoids it:
+The automatic reset worked on the first try on starforge's robot. If `make id` gets no answer, press RESET
+and run it again. If it still fails, the automatic reset does not work on your board. An ST-Link on the 4-pin SWD connector avoids it:
 `sudo dnf install openocd`, then `make swd`.
 
 ## 5. First start and sign check
 
 1. Press RESET and leave the robot still. The LED blinks fast, the buzzer chirps, then the LED blinks slowly.
+   Calibration takes about 2.2 s; it starts over while the robot is moved, so it can take longer.
 2. Open the console and type `status`. Leave with Ctrl-C.
 
    ```bash

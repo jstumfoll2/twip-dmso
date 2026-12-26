@@ -3,11 +3,17 @@
 Runs the thesis filters, observer and controllers on the kit's STM32F103RCT6 at 200 Hz.
 First-time setup, step by step: [`docs/yahboom/SETUP.md`](../../docs/yahboom/SETUP.md).
 
-**Not yet run on the real board.** What was checked: the C core against the Python
+**Partly checked on the real board.** On 25 December 2026, on starforge's robot with the battery
+switch off: the USB reset sequence in the Makefile (`make id`, `backup` and `flash` all worked), start-up,
+the MPU6050 bus (WHO_AM_I 0x68, no errors), gyro calibration (2.2 s), the serial link (200 frames
+a second, none lost) and the idle loop time (667 us worst of 5000). **Not yet checked on the board:**
+motor outputs, encoder inputs, sign conventions, KEY1, the battery reading against a meter, and
+anything with the motors live. Before that, the C core was checked against the Python
 implementation, the state machine and safety stops against a simulated robot
-(`tests/test_yahboom_*.py`), and the start-up, IMU bus and serial link by booting the image on
-an emulated STM32F103. Motor outputs, encoder inputs and the USB reset circuit follow the
-schematic and Yahboom's code but need the bench checks in the guide.
+(`tests/test_yahboom_*.py`), and the image booted on an emulated STM32F103.
+
+The ultrasonic sensor (PA0/PA1), OLED (PB8/PB9) and Bluetooth module (UART5, PC12/PD2) can stay
+fitted: this firmware leaves their pins as inputs and does not use them.
 
 | Path | |
 |---|---|
