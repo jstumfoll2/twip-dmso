@@ -1,0 +1,5 @@
+// Google's copy of Maven Central comes first: Central often refuses shared build machines.
+pluginManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral() } }
+rootProject.name = 'twip-robot'
+include ':app'

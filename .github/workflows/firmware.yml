@@ -1,0 +1,17 @@
+name: Yahboom firmware
+
+on:
+  push:
+    paths: ["firmware/**", "src/**", "tests/**", "scripts/**", "pyproject.toml", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", "src/**", "tests/**", "scripts/**", "pyproject.toml", ".github/workflows/firmware.yml"]
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: make -C firmware/yahboom WARN=-Werror
+      - run: pipx install uv
+      - run: uv run pytest -q

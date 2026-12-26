@@ -1,0 +1,24 @@
+1500 samples, 7.50 s at 5.0 ms
+whole recording:
+  tilt     mean 0.302  RMS about mean 0.219  RMS 0.373  peak-to-peak 1.03 deg
+  acctilt  mean 0.188  RMS about mean 2.1  RMS 2.1  peak-to-peak 26.5 deg
+  rate     mean 1.89e-16  RMS about mean 5.13  RMS 5.13  peak-to-peak 45.3 deg/s
+  x        mean 0.0709  RMS about mean 0.111  RMS 0.132  peak-to-peak 0.472 cm
+  u        mean -0.0805  RMS about mean 0.357  RMS 0.366  peak-to-peak 2.89 V
+  vl       mean -0.204  RMS about mean 0.574  RMS 0.609  peak-to-peak 3.49 V
+  vr       mean -0.135  RMS about mean 0.571  RMS 0.586  peak-to-peak 3.49 V
+  |u| < 0.3 V (inside dz) 65% of samples; mean |u| 0.282 V
+  vl-vr mean -0.069 V, RMS 0.050 V
+oscillation:
+  tilt     dominant  1.07 Hz, amplitude 0.189 deg   (next peaks: 0.93 Hz 0.2, 0.80 Hz 0.076)
+  rate     dominant 10.53 Hz, amplitude 1.75 deg/s   (next peaks: 11.47 Hz 1.7, 11.60 Hz 1.7)
+  x        dominant  1.07 Hz, amplitude 0.0684 cm   (next peaks: 0.93 Hz 0.072, 1.20 Hz 0.035)
+  u        dominant  1.07 Hz, amplitude 0.156 V   (next peaks: 0.93 Hz 0.2, 11.47 Hz 0.094)
+segments (1.5 s each): tilt mean/ptp deg, x mean/ptp cm, u RMS V
+   0.0- 1.5 s  tilt  +0.37 /  0.91   x  +0.03 /  0.22   u 0.327
+   1.5- 3.0 s  tilt  +0.35 /  0.71   x  +0.05 /  0.22   u 0.424
+   3.0- 4.5 s  tilt  +0.30 /  0.74   x  +0.04 /  0.22   u 0.329
+   4.5- 6.0 s  tilt  +0.35 /  0.81   x  +0.04 /  0.23   u 0.352
+   6.0- 7.5 s  tilt  +0.13 /  0.81   x  +0.19 /  0.47   u 0.389
+last 0.3 s: tilt [ 0.28  0.27  0.23 -0.06  0.17 -0.03]  u [-0.04 -0.1   0.15  0.51  0.26  0.24]
+fhat_xdot mean/RMS 0.00037259999999999995 0.0005505293573764558  fhat_thetadot mean/RMS 0.004954000000000001 0.011795530961625538

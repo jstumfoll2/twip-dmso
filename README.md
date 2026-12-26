@@ -65,6 +65,13 @@ DMSO, on the paper's own case study, the Chapter 8 observer cases and the v9 log
 uv run python scripts/compare_dmso2020.py
 ```
 
+Yahboom SBR-STM32 robot (new hardware platform): [setup guide](docs/yahboom/SETUP.md),
+[firmware](firmware/yahboom/README.md), [model comparison](docs/yahboom/MODEL_COMPARISON.md):
+
+```bash
+uv run python scripts/compare_yahboom_model.py
+```
+
 Thesis reproductions and data replays:
 
 ```bash
