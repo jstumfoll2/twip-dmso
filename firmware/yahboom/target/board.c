@@ -305,7 +305,8 @@ bool imu_init(uint8_t *who)
     ok = ok && mpu_write(0x1A, 2);    /* 94 Hz low-pass */
     ok = ok && mpu_write(0x1B, 0x08); /* +-500 deg/s, 65.5 LSB per deg/s */
     ok = ok && mpu_write(0x1C, 0x00); /* +-2 g, 16384 LSB per g */
-    if (*who != 0x68)
+    ok = ok && mpu_read(0x75, who, 1); /* again: the first read after a reset can come out shifted */
+    if (*who == 0x70 || *who == 0x71 || *who == 0x73)
         mpu_write(0x1D, 2); /* the later MPU-65xx family filters the accelerometer here */
     delay_us(50000);
     return ok;
