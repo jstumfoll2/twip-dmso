@@ -3,7 +3,7 @@
 #   make            build/twip.bin
 #   make flash      write it over USB (PORT=/dev/ttyUSB0)
 #   make id         ask the bootloader who it is (writes nothing)
-#   make backup     read what is on the board now into backup/factory.bin
+#   make backup     read what is on the board now into backup/ (flash, option bytes, sha256)
 #   make restore    write that copy back
 #   make swd        write it with an ST-Link instead (needs openocd)
 
@@ -38,6 +38,10 @@ $(B)/twip.bin: $(B)/twip.elf
 # while RTS is asserted pulls RESET low.  Entry: reset with BOOT0 high.  Exit: reset, then
 # release both.  The "&" and "," separators are stm32flash's "no delay" and "100 ms".
 BOOT := -i 'rts&-dtr,dtr,:rts&-dtr,-rts&dtr' -R
+# stm32flash sizes device 0x414 at 512 KiB (the whole high-density family); the RCT6 is
+# rated for 256 KiB, so reads name the range.  Writes mass-erase, then write the file.
+FLASH_RANGE := -S 0x08000000:262144
+OPTION_RANGE := -S 0x1FFFF800:16
 
 id:
 	stm32flash -b 115200 $(BOOT) $(PORT)
@@ -48,8 +52,11 @@ flash: $(B)/twip.bin
 backup:
 	@mkdir -p backup
 	@test ! -e backup/factory.bin || { echo "backup/factory.bin exists, not overwriting it"; exit 1; }
-	stm32flash -b 115200 $(BOOT) -r backup/factory.tmp $(PORT)
+	stm32flash -b 115200 $(BOOT) $(OPTION_RANGE) -r backup/options.bin $(PORT)
+	stm32flash -b 115200 $(BOOT) $(FLASH_RANGE) -r backup/factory.tmp $(PORT)
+	test "$$(stat -c %s backup/factory.tmp)" = 262144
 	mv backup/factory.tmp backup/factory.bin
+	cd backup && sha256sum factory.bin options.bin | tee SHA256SUMS
 
 restore: backup/factory.bin
 	stm32flash -b 115200 $(BOOT) -v -w $< $(PORT)
