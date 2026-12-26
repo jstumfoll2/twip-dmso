@@ -26,6 +26,12 @@
 #define TILT_LIMIT (35.0f * DEG)
 #define ARM_TILT (4.0f * DEG)
 #define ARM_RATE 0.25f
+/* Standing up from the stabilizers: the controller starts from this lean by itself. */
+#define UP_MIN (10.0f * DEG)
+#define UP_MAX (34.0f * DEG)
+#define UP_TILT_LIMIT (42.0f * DEG) /* during the first UP_TIME */
+#define UP_TIME (1 * TICK_HZ)
+#define UP_WARN (3 * TICK_HZ / 2) /* beeps for this long before it moves */
 #define SPEED_LIMIT 1.2f /* m/s: the robot was lifted or ran away */
 #define TRAVEL_LIMIT 1.5f /* m from where it was armed (from the reference while driving) */
 #define VBAT_ARM 10.5f
@@ -79,6 +85,9 @@ static uint32_t cal_n;
 
 /* arming */
 static uint32_t arm_timer, arm_still;
+static bool up_on; /* setting: stand up from the stabilizers */
+static volatile uint32_t up_still;
+static bool from_rest;
 
 /* test and ramp */
 static float test_v[2];
@@ -106,7 +115,7 @@ static void stop(stop_t why)
 static void start_arming(void)
 {
     arm_timer = 10 * TICK_HZ;
-    arm_still = 0;
+    arm_still = up_still = 0;
     state = ST_ARMING;
 }
 
@@ -197,9 +206,12 @@ void app_tick(void)
     case ST_ARMING:
         core_idle(&core, &m);
         arm_still = fabsf(core.y[2]) < ARM_TILT && fabsf(core.y[3]) < ARM_RATE ? arm_still + 1 : 0;
+        up_still = up_on && fabsf(core.y[2]) > UP_MIN && fabsf(core.y[2]) < UP_MAX && fabsf(core.y[3]) < ARM_RATE ? up_still + 1 : 0;
         if (vbat < VBAT_ARM) {
             stop(STOP_BATTERY);
-        } else if (arm_still >= TICK_HZ / 2) {
+        } else if (arm_still >= TICK_HZ / 2 || up_still >= UP_WARN) {
+            from_rest = up_still != 0;
+            up_still = 0;
             c0l = cl;
             c0r = cr;
             m.cl = m.cr = 0;
@@ -224,7 +236,7 @@ void app_tick(void)
         run_ticks++;
         if (run_ticks > 5 * TICK_HZ && core.vdes == 0 && core.turn == 0) /* standing by now: the mean tilt is the sensor offset */
             tilt_mean += (core.tilt - tilt_mean) / (float)++mean_n;
-        if (fabsf(core.tilt) > TILT_LIMIT) stop(STOP_TILT);
+        if (fabsf(core.tilt) > (from_rest && run_ticks < UP_TIME ? UP_TILT_LIMIT : TILT_LIMIT)) stop(STOP_TILT);
         else if (fabsf(core.y[1]) > SPEED_LIMIT) stop(STOP_SPEED);
         else if (fabsf(x_last - core.x1d) > TRAVEL_LIMIT) stop(STOP_TRAVEL);
         else if (vbat < VBAT_CUT) stop(STOP_BATTERY);
@@ -357,14 +369,19 @@ static void say(const char *s)
 
 /* ------------------------------------------------------------------ saved settings */
 
-static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad"};
+static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad", "up"};
 #define SAVED_N (sizeof SAVED / sizeof *SAVED)
 #define SAVE_MAGIC 0x54574950u
 
 static bool app_set(const char *name, float v)
 {
-    if (strcmp(name, "pad")) return core_set(&core, name, v);
+    bool up = !strcmp(name, "up");
+    if (!up && strcmp(name, "pad")) return core_set(&core, name, v);
     if (v != 0 && v != 1) return false;
+    if (up) {
+        up_on = v == 1;
+        return true;
+    }
     pad_on = v == 1;
     core.vdes = core.turn = 0;
     return true;
@@ -373,6 +390,7 @@ static bool app_set(const char *name, float v)
 static float app_get(const char *name)
 {
     float v = pad_on;
+    if (!strcmp(name, "up")) return up_on;
     if (strcmp(name, "pad")) core_get(&core, name, &v);
     return v;
 }
@@ -722,5 +740,8 @@ void app_poll(void)
     uint32_t period = now == ST_CAL ? 20 : now == ST_ARMING ? 50 : 200;
     led(now >= ST_ARMED || t % period < period / 2);
     /* Low battery: chirp every 2 s. */
-    buzzer(now < ST_ARMED && vbat < VBAT_ARM && t % 400 < 10);
+    if (now == ST_ARMING && up_still) /* about to stand up: three beeps a second */
+        buzzer(up_still % 66 < 30);
+    else
+        buzzer(now < ST_ARMED && vbat < VBAT_ARM && t % 400 < 10);
 }
