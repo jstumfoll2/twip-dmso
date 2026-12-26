@@ -1,0 +1,6 @@
+1500 samples at 5.00 ms, 0 gaps, mean tilt +0.30 deg
+one-step prediction error, RMS over the second half (x, xdot, tilt, rate):
+  DMSO          [5.000e-05 1.022e-02 2.100e-04 5.246e-02]
+  model alone   [6.000e-05 1.306e-02 1.700e-04 3.974e-02]
+Corollary 3.2: sigma_max(A) = 0.500, phi_max^2 = 1.22, gamma = 0.0100 -> satisfied
+weight norm at the end 0.0352 (growing steadily means leakage is needed)

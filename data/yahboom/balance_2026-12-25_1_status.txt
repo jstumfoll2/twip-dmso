@@ -1,0 +1,5 @@
+state now: idle
+state idle, last stop user, battery 12.44 V, tilt -22.66 deg, gyro bias -1.451 deg/s
+loop max 1073 us of 5000, overruns 0, imu errors 0, frames dropped 0, imu id 0x68, design 45e6ea38
+est=0.0000 fb=0.0000 ctl=0.0000 k1=-1.9210 k2=-20.6503 k3=23.7609 k4=2.3059 ky1=19.9061 ky2=1.5215 trim=0.0000 dz=0.3000 vmax=8.0000 pad=0.0000 
+last run: 43.1 s, mean tilt 0.21 deg ("autotrim" removes it)
