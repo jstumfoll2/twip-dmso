@@ -31,6 +31,8 @@ RAD_PER_COUNT = 2 * np.pi / COUNTS_PER_REV
 class Robot:
     """The nonlinear plant wired to the fake board."""
 
+    push = None  # external force: (xddot, thetaddot) for a state
+
     def __init__(self, app, tilt=0.0, offset=0.0):
         self.app, self.X, self.offset, self.v = app, np.array([0, 0, tilt, 0.0]), offset, 0.0
         self.held = True
@@ -44,8 +46,8 @@ class Robot:
                 acc = (0.0, 0.0)
             else:
                 v = self.v
-                self.X = rk4(lambda t, x: derivative(x, v, p), self.X, 0, DT, DT / 10)
-                acc = accelerations(self.X, v, p)
+                self.X = rk4(lambda t, x: derivative(x, v, p, disturbance=self.push), self.X, 0, DT, DT / 10)
+                acc = accelerations(self.X, v, p, disturbance=self.push)
             ax, az = specific_force(self.X, *acc, 0.03)
             self.app.set_attitude(np.arctan2(-ax, az) + self.offset, self.X[3])
             b.cl = b.cr = round((self.X[0] / p.r + self.X[2]) / RAD_PER_COUNT)
@@ -506,6 +508,56 @@ def test_phone_starts_drives_and_stops(robot):
     assert (state, stop, battery) == (ARMED, 0, 120) and abs(tilt) < 5
     send(robot, "STOP", 0.1)
     assert robot.state == IDLE and not b.motors_on
+
+
+def wall(x_wall, height):
+    """A stiff wall that stops the body ``height`` above the axle."""
+
+    def push(X):
+        p, c, s = YAHBOOM, np.cos(X[2]), np.sin(X[2])
+        depth = X[0] - height * s - x_wall
+        if depth <= 0:
+            return 0.0, 0.0
+        F = -max(0.0, 4000 * depth + 60 * (X[1] - height * c * X[3]))
+        m11 = 2 * p.Mw + 2 * p.Iw / p.r**2 + p.Mp + 2 * p.Jr / p.r**2
+        m12 = -p.Mp * p.l * c + 2 * p.Jr / p.r
+        m22 = p.Ip + p.Mp * p.l**2 + 2 * p.Jr
+        return tuple(np.linalg.solve([[m11, m12], [m12, m22]], [F, -height * c * F]))
+
+    return push
+
+
+def drive_by_phone(robot):
+    robot.app.command("set phone 1")
+    for line, seconds in (("D0,0", 0.3), ("GO", 0.1), ("D0,0", 0.7)):
+        send(robot, line, seconds)
+    robot.held = False
+    return robot
+
+
+@needs_cc
+@pytest.mark.parametrize("height", [-0.02, 0.0, 0.1])
+@pytest.mark.parametrize("speed", [40, 100])
+def test_backs_off_from_a_wall(robot, height, speed):
+    robot.push = wall(0.8, height)
+    send(drive_by_phone(robot), f"D{speed},0", 9)
+    assert robot.state == ARMED and robot.app.text.count("blocked: backing off") == 1
+    assert 0.3 < robot.X[0] < 0.6 and abs(robot.X[2]) < 3 * DEG  # stands clear although the stick is held
+    x0 = robot.X[0]
+    send(robot, f"D{-speed},0", 2)
+    assert robot.X[0] < x0 - 0.1  # the other way works at once
+    send(robot, "D0,0", 2)
+    x0 = robot.X[0]
+    send(robot, "D40,0", 1.5)
+    assert robot.X[0] > x0 + 0.05  # and forward again after letting go
+
+
+@needs_cc
+def test_free_driving_is_never_taken_for_a_wall(robot):
+    drive_by_phone(robot)
+    for line in ("D100,0", "D-100,0", "D100,60", "D0,100", "D30,0", "D-30,-100", "D0,0"):
+        send(robot, line, 3)
+    assert robot.state == ARMED and not any("blocked" in t for t in robot.app.text)
 
 
 @needs_cc

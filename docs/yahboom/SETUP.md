@@ -237,3 +237,5 @@ the phone drives the robot through the app.
 
 If the phone goes out of range or the app closes, the robot stands still after half a second and keeps
 balancing.
+
+If the robot runs into something, it backs off by itself. Let go of the stick before you drive that way again.
