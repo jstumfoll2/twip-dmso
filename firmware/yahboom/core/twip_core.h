@@ -30,6 +30,7 @@ typedef struct {
     float F[N][N], G[N];
     float K[N], Kyaw[2];
     float th_ss, u_ss; /* tilt and voltage per m/s of steady forward speed */
+    float drag_tilt;   /* rad of lean per V of drag */
     /* DMSO */
     float Km[N][N], gamma, kappa, scale[N];
     /* steady-state Kalman filter */
@@ -58,6 +59,7 @@ typedef struct {
     float gyro_bias; /* rad/s */
     float deadzone; /* V added in the direction of the command */
     float vmax;     /* V, limit on the command before deadzone compensation */
+    float drag;     /* V that rolling resistance takes, for the LQR feedforward while driving */
     float vdes;     /* m/s */
     float turn;     /* rad/s, positive to the left (counterclockwise from above) */
 

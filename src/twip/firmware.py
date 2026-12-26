@@ -90,6 +90,7 @@ def design_constants(p: RobotParams, imu_height: float, dt: float = DT) -> dict:
     return dict(
         dt=dt, r=p.r, m_per_count=2 * math.pi * p.r / COUNTS_PER_REV, alpha=ALPHA ** (dt / DT), half_track=p.d,
         F=F, G=G.ravel(), K=K, Kyaw=yaw_gain(p, dt), th_ss=per_mps[0], u_ss=per_mps[1],
+        drag_tilt=-2 * p.km / (p.R * p.Mp * p.g * p.l),
         Km=dmso.Km, gamma=dmso.gamma, kappa=dmso.kappa, scale=dmso.basis.scales,
         L=L, H=kf.H, Dv=kf.Dv,
         a1=cfb.a1, a2=cfb.a2, a4=cfb.a4, b=cfb.b, w=cfb.w, A3=A[3, 1], A4=A[3, 2], A33=A[3, 3], B2=B[3, 0],

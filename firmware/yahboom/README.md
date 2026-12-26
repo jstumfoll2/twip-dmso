@@ -61,6 +61,7 @@ Text lines at 460800 baud, easiest through `scripts/robot.py console`.
 | `k1`..`k4`, `ky1`, `ky2` | LQR gains (V per m, m/s, rad, rad/s) and yaw gains |
 | `trim` | rad, tilt offset |
 | `dz`, `vmax` | V, deadzone compensation and command limit |
+| `drag` | V that rolling resistance takes while driving, added to the LQR feedforward with the matching lean; 0 by default. 0.29 fits the drive recorded on 2026-12-25; use it with `vmax 10` |
 | `vdes` | m/s, forward speed, up to 0.5 |
 | `turn` | rad/s, turn rate, left positive, up to 2 |
 | `up` | 1 = KEY1 also stands the robot up from its stabilizers; 0 after a reset unless saved |

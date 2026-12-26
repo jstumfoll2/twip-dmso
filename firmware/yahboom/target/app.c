@@ -422,7 +422,7 @@ static void say(const char *s)
 
 /* ------------------------------------------------------------------ saved settings */
 
-static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad", "up", "phone"};
+static const char *const SAVED[] = {"est", "fb", "ctl", "k1", "k2", "k3", "k4", "ky1", "ky2", "trim", "dz", "vmax", "pad", "up", "phone", "drag"};
 #define SAVED_N (sizeof SAVED / sizeof *SAVED)
 #define SAVE_MAGIC 0x54574950u
 
