@@ -1,4 +1,4 @@
-# Setting up the Yahboom robot from starforge (Rocky Linux 9)
+# Setting up the Yahboom robot from a Linux PC (Rocky Linux 9)
 
 From the box to balancing on our controller. Do the parts in order: each one ends with a
 check, and the next part assumes it passed.
@@ -21,7 +21,7 @@ This shows that the hardware works before anything of ours is on it.
 
 If it does not balance here, stop: it is an assembly or hardware problem, not ours.
 
-## 2. Prepare starforge
+## 2. Prepare the PC
 
 ```bash
 sudo dnf install -y epel-release
@@ -30,7 +30,7 @@ sudo dnf install -y stm32flash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-EPEL 9 has no `stm32flash` (checked on starforge, December 2026), so the last line fails there. Build it from
+EPEL 9 has no `stm32flash` (checked December 2026), so the last line fails there. Build it from
 [its download page](https://sourceforge.net/projects/stm32flash/files/) (version 0.7):
 
 ```bash
@@ -51,7 +51,7 @@ sudo udevadm trigger --subsystem-match=tty --action=add   # names a robot that i
 Log out and back in so the group applies, or until then put commands that use the port
 inside `sg dialout -c '...'`.
 
-Plug the robot's USB-C port into starforge with a **data** cable. The battery switch can stay off.
+Plug the robot's USB-C port into the PC with a **data** cable. The battery switch can stay off.
 
 ```bash
 lsusb | grep 1a86
@@ -60,7 +60,7 @@ ls -l /dev/twip
 
 **Check:** `/dev/twip` points to a `ttyUSB` device. If not:
 
-- Nothing from `lsusb`: charge-only cable, or starforge is a virtual machine and needs the USB device passed through.
+- Nothing from `lsusb`: charge-only cable, or the PC is a virtual machine and needs the USB device passed through.
 - `lsusb` shows it but there is no port: run `sudo modprobe ch341`. If the module is missing,
   `sudo dnf install kernel-modules-extra-$(uname -r)`.
 - The port appears and disappears: `sudo dnf remove brltty`, a braille driver that claims this USB chip.
@@ -96,7 +96,7 @@ ls -l backup/
 ```
 
 **Check:** `factory.bin` is 262144 bytes, and `options.bin` starts with `a5 5a` (`xxd backup/options.bin`),
-which means the chip is not read-protected. `backup/SHA256SUMS` records both. On starforge's robot the
+which means the chip is not read-protected. `backup/SHA256SUMS` records both. On our robot the
 factory program fills the first 65 KiB and its sha256 begins `295292d4`. The backup folder is not in git:
 keep a second copy somewhere else. If the chip says it is read-protected, stop and do not
 use `stm32flash -k`, which erases it. Yahboom's own copy is `stm32_Balance_Car_L.hex` in the
@@ -109,7 +109,7 @@ cd ../..
 
 `make restore PORT=/dev/twip` puts the factory program back at any time.
 
-The automatic reset worked on the first try on starforge's robot. If `make id` gets no answer, press RESET
+The automatic reset worked on the first try on our robot. If `make id` gets no answer, press RESET
 and run it again. If it still fails, the automatic reset does not work on your board. An ST-Link on the 4-pin SWD connector avoids it:
 `sudo dnf install openocd`, then `make swd`.
 
