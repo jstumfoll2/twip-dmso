@@ -1,4 +1,4 @@
-# Setting up the Yahboom robot from the PC (Rocky Linux 9)
+# Setting up the Yahboom robot from a Linux PC (Rocky Linux 9)
 
 From the box to balancing on our controller. Do the parts in order: each one ends with a
 check, and the next part assumes it passed.
@@ -30,7 +30,7 @@ sudo dnf install -y stm32flash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-EPEL 9 has no `stm32flash` (checked on the PC, December 2026), so the last line fails there. Build it from
+EPEL 9 has no `stm32flash` (checked December 2026), so the last line fails there. Build it from
 [its download page](https://sourceforge.net/projects/stm32flash/files/) (version 0.7):
 
 ```bash
@@ -96,7 +96,7 @@ ls -l backup/
 ```
 
 **Check:** `factory.bin` is 262144 bytes, and `options.bin` starts with `a5 5a` (`xxd backup/options.bin`),
-which means the chip is not read-protected. `backup/SHA256SUMS` records both. On the PC's robot the
+which means the chip is not read-protected. `backup/SHA256SUMS` records both. On our robot the
 factory program fills the first 65 KiB and its sha256 begins `295292d4`. The backup folder is not in git:
 keep a second copy somewhere else. If the chip says it is read-protected, stop and do not
 use `stm32flash -k`, which erases it. Yahboom's own copy is `stm32_Balance_Car_L.hex` in the
@@ -109,7 +109,7 @@ cd ../..
 
 `make restore PORT=/dev/twip` puts the factory program back at any time.
 
-The automatic reset worked on the first try on the PC's robot. If `make id` gets no answer, press RESET
+The automatic reset worked on the first try on our robot. If `make id` gets no answer, press RESET
 and run it again. If it still fails, the automatic reset does not work on your board. An ST-Link on the 4-pin SWD connector avoids it:
 `sudo dnf install openocd`, then `make swd`.
 
