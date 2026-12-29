@@ -17,3 +17,7 @@ figs/
 docs/thesis_rev8_results_preview.pdf
 !docs/thesis/figures/*.png
 docs/thesis_rev8_results_preview*.pdf
+
+# firmware: builds and the copy of the factory program
+firmware/yahboom/build/
+firmware/yahboom/backup/

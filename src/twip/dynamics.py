@@ -25,6 +25,12 @@ wheel contact point, where every external force acts or (at upright) passes
 through (tested).  The robot's logged runs confirm it (``scripts/validate_plant.py``,
 thesis Section 5.3).
 
+Rotor inertia.  ``p.Jr`` (zero in the thesis model) is each motor's rotor inertia seen
+through its gearbox.  The rotor turns with ``w_rel``, so its kinetic energy
+``Jr w_rel^2`` (two motors) adds ``2 Jr [[1/r^2, c/r], [c/r, c^2]]`` to the mass
+matrix, with ``c`` the ``thetadot`` coefficient in ``w_rel``.  The rotor's spin about the
+body axis itself (smaller by the gear ratio) is neglected.
+
 The thesis pendulum moment balance (revision 7, and the first revision-8 code)
 used ``-T`` on ``theta``.  Three motor-coupling models are available:
 
@@ -75,7 +81,10 @@ def accelerations(
     s, c = np.sin(th), np.cos(th)
     Mp, l, r = p.Mp, p.l, p.r
     beta = 2 * p.Mw + 2 * p.Iw / r**2 + Mp
-    m11, m12, m22 = beta, -Mp * l * c, p.Ip + Mp * l**2
+    rel = _COUPLING[back_emf][1]
+    m11 = beta + 2 * p.Jr / r**2
+    m12 = -Mp * l * c + 2 * p.Jr * rel / r
+    m22 = p.Ip + Mp * l**2 + 2 * p.Jr * rel**2
     T = _torque(xdot, thd, v, p, back_emf)
     f1 = T / r - Mp * l * s * thd**2
     f2 = _COUPLING[back_emf][0] * T + Mp * p.g * l * s
@@ -108,8 +117,10 @@ def linear_model(p: RobotParams = CORRECTED, back_emf: BackEMF = "relative") -> 
     """
     Mp, l, r = p.Mp, p.l, p.r
     beta = 2 * p.Mw + 2 * p.Iw / r**2 + Mp
-    Minv = np.linalg.inv(np.array([[beta, -Mp * l], [-Mp * l, p.Ip + Mp * l**2]]))
     sign, rel = _COUPLING[back_emf]
+    M = np.array([[beta, -Mp * l], [-Mp * l, p.Ip + Mp * l**2]])
+    M += 2 * p.Jr * np.array([[1 / r**2, rel / r], [rel / r, rel**2]])
+    Minv = np.linalg.inv(M)
     # T = cv*v - cw*w_rel, with w_rel = xdot/r + rel*thetadot
     cv = 2 * p.km / p.R
     cw = 2 * p.km * p.ke / p.R + 2 * p.b
