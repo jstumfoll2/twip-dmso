@@ -3,7 +3,7 @@
 Runs the thesis filters, observer and controllers on the kit's STM32F103RCT6 at 200 Hz.
 First-time setup, step by step: [`docs/yahboom/SETUP.md`](../../docs/yahboom/SETUP.md).
 
-**Partly checked on the real board.** On 25 December 2026, on the PC's robot with the battery
+**Partly checked on the real board.** On 25 December 2026, on the real robot with the battery
 switch off: the USB reset sequence in the Makefile (`make id`, `backup` and `flash` all worked), start-up,
 the MPU6050 bus (WHO_AM_I 0x68, no errors), gyro calibration (2.2 s), the serial link (200 frames
 a second, none lost) and the idle loop time (667 us worst of 5000). **Not yet checked on the board:**
